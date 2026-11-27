@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Guardian.Windows/Guardian.Windows.csproj" />
+    <ProjectReference Include="../../src/Guardian.ThreatDetection/Guardian.ThreatDetection.csproj" />
     <ProjectReference Include="../../src/Guardian.Processes/Guardian.Processes.csproj" />
     <ProjectReference Include="../../src/Guardian.Network/Guardian.Network.csproj" />
     <ProjectReference Include="../../src/Guardian.Privacy/Guardian.Privacy.csproj" />

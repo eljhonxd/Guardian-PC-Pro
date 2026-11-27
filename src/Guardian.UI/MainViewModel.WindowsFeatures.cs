@@ -33,14 +33,20 @@ public sealed partial class MainViewModel
 
     public int SystemBackdrop => WindowBackdropIndex switch { 0 => 2, 1 => 3, _ => 1 };
 
-    partial void OnSelectedWatchedChanged(Guardian.Infrastructure.ApplicationActivity? value) => UpdateSelectedAppReads();
+    partial void OnSelectedWatchedChanged(Guardian.Infrastructure.ApplicationActivity? value)
+    {
+        UpdateSelectedAppReads();
+        UpdateAdvancedPresentation();
+    }
     partial void OnFileReadsChanged(IReadOnlyList<FileReadObservation> value) => UpdateSelectedAppReads();
 
     private void UpdateSelectedAppReads()
     {
+        if (!AppDetailsExpanded) return;
         var path = SelectedWatched?.Executable;
         SelectedApplicationReads = path is null
-            ? [] : FileReads.Where(item => path.Equals(item.ImagePath, StringComparison.OrdinalIgnoreCase)).ToArray();
+            ? [] : FileReads.Concat(LiveFileEvents).Where(item => path.Equals(item.ImagePath, StringComparison.OrdinalIgnoreCase))
+                .Distinct().OrderByDescending(item => item.ObservedUtc).Take(100).ToArray();
     }
 
     [RelayCommand]
@@ -128,8 +134,8 @@ public sealed partial class MainViewModel
         if (ChooseFile("Reglas YARA (*.yar;*.yara)|*.yar;*.yara") is { } chosen) YaraRules = chosen;
     }
 
-    [RelayCommand]
-    private Task ScanYaraAsync() => RunAsync(async () =>
+    [RelayCommand(IncludeCancelCommand = true)]
+    private Task ScanYaraAsync(CancellationToken cancellationToken) => RunAsync(async () =>
     {
         const string prompt = "Guardian ejecutará el motor local seleccionado. Confirma que el binario, su carpeta y sus dependencias provienen de una fuente confiable.";
         string engine = YaraEngine;
@@ -144,7 +150,9 @@ public sealed partial class MainViewModel
             MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
 
         YaraResult = "Analizando el archivo seleccionado…";
-        try { YaraResult = await LocalYaraScanner.ScanAsync(engine, hash, rules, target, lifetime.Token); }
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, cancellationToken);
+        try { YaraResult = await LocalYaraScanner.ScanAsync(engine, hash, rules, target, linked.Token); }
+        catch (OperationCanceledException) when (linked.IsCancellationRequested) { YaraResult = "Análisis YARA cancelado."; }
         catch { YaraResult = "El análisis local no terminó."; throw; }
     });
 

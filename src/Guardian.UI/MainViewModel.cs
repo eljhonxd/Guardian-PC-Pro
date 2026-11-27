@@ -22,7 +22,9 @@ namespace Guardian.UI;
 
 public sealed partial class MainViewModel(LocalStore store, MonitoringSession monitor, FolderMonitor folders,
     WindowsEventSources eventSources, SystemInventory inventory, FileChangeRule fileRule,
-    FolderAudit folderAudit, RemoteSessions remoteSessions, ApplicationFirewall applicationFirewall) : ObservableObject, IDisposable
+    FolderAudit folderAudit, RemoteSessions remoteSessions, ApplicationFirewall applicationFirewall,
+    KernelActivity kernelActivity, AdvancedEventSources advancedEventSources, SelfPerformance selfPerformance,
+    BackgroundInventory backgroundInventory) : ObservableObject, IDisposable
 {
     private readonly FolderAudit audit = folderAudit;
     private readonly RemoteSessions sessions = remoteSessions;
@@ -120,8 +122,10 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
             EventLimit = settings.EventLimit.ToString(CultureInfo.CurrentCulture);
             FileThreshold = settings.FileChangeThreshold.ToString(CultureInfo.CurrentCulture);
             KeepFileNames = settings.KeepFileNames;
+            LoadAdvancedPreferences();
             WindowBackdropIndex = settings.WindowBackdrop switch { 2 => 0, 3 => 1, _ => 2 };
             MonitoredFolders = await Task.Run(store.GetFolders, lifetime.Token);
+            await LoadAuditScopeAsync();
             await ReloadHistoryAsync();
             await LoadWatchedAsync();
             await LoadFirewallAsync();
@@ -160,6 +164,8 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
         IsMonitoring = true;
         Status = "Monitorización activa";
         FolderStatus = folders.Configure(MonitoredFolders);
+        liveSources.StartAudit(auditFolders);
+        ConfigureLiveSysmon();
         loop = SampleAsync(sampling.Token);
     }
 
@@ -170,6 +176,7 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
         if (loop is { } running) await running;
         current.Dispose();
         sampling = null;
+        await StopAdvancedAsync();
         folders.Stop();
         folders.Drain();
         fileRule.Reset();
@@ -181,27 +188,46 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
 
     private async Task SampleAsync(CancellationToken token)
     {
+        await ConfigureEtwAsync();
         while (!token.IsCancellationRequested)
         {
             try
             {
                 var current = settings;
-                var result = await Task.Run(() => monitor.Collect(current, token), token);
+                var sample = await Task.Run(async () =>
+                {
+                    var capture = kernel.Take();
+                    var snapshot = monitor.Collect(current, token);
+                    var paths = snapshot.Watched.Select(item => item.Executable).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    var identities = snapshot.Processes.Data.Where(item => item.StartedUtc.HasValue &&
+                        item.Executable is { } executable && paths.Contains(executable))
+                        .Select(item => new ProcessIdentity(item.Pid, item.StartedUtc!.Value)).ToArray();
+                    var bytes = kernel.Advance(capture, identities, snapshot.Time);
+                    var own = self.Read();
+                    var change = await CheckIntegrityAsync(token);
+                    return (snapshot, bytes, own, change);
+                }, token);
+                var result = sample.snapshot;
                 token.ThrowIfCancellationRequested();
                 var observed = folders.Drain();
                 var now = DateTimeOffset.UtcNow;
                 var bursts = fileRule.Evaluate(now, current.FileChangeThreshold, MonitoredFolders, observed);
-                var files = observed.DistinctBy(item => (item.Title, item.Evidence))
-                    .Select(item => FileHistoryPrivacy.Minimize(item, current.KeepFileNames))
-                    .Concat(bursts).ToArray();
+                var changes = observed.DistinctBy(item => (item.Title, item.Evidence));
+                var storedChanges = current.KeepFileNames
+                    ? changes.Select(item => FileHistoryPrivacy.Minimize(item, true))
+                    : changes.GroupBy(item => (item.Title, item.Severity)).Select(group => group.First().Severity == Severity.Information
+                        ? group.First() with { Evidence = $"Cambios registrados en carpetas seleccionadas: {group.Count()}." }
+                        : group.First());
+                var files = storedChanges.Concat(bursts).ToArray();
                 if (files.Length > 0) await Task.Run(() => store.Record(files, now), token);
                 token.ThrowIfCancellationRequested();
                 latest = result;
                 Append(cpuSamples, result.Resources.Data.CpuPercent);
                 Append(memorySamples, result.Resources.Data.MemoryPercent);
                 Append(networkSamples, result.Resources.Data.NetworkBytesPerSecond / 1024);
+                ProcessAdvancedSample(result, sample.bytes, sample.own);
                 if (presentationActive) ApplySnapshot(result);
-                var recentAlert = result.NewAlerts.Concat(files).FirstOrDefault(item => item.Severity >= Severity.Review);
+                var recentAlert = sample.change ?? result.NewAlerts.Concat(files).FirstOrDefault(item => item.Severity >= Severity.Review);
                 if (recentAlert is not null)
                 {
                     AlertSummary = "Actividad por revisar";
@@ -211,7 +237,7 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
                         nextNotification = result.Time.AddMinutes(2);
                     }
                 }
-                if (files.Length > 0 || result.NewAlerts.Count > 0)
+                if (files.Length > 0 || result.NewAlerts.Count > 0 || sample.change is not null)
                 {
                     historyDirty = true;
                     if (presentationActive && historyOffset == 0) await ReloadHistoryAsync();
@@ -252,6 +278,7 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
         string? watchedPath = SelectedWatched?.Executable;
         Watched = snapshot.Watched;
         SelectedWatched = watchedPath is null ? null : Watched.FirstOrDefault(item => item.Executable == watchedPath);
+        UpdateAdvancedPresentation();
     }
 
     public void SetPresentationActive(bool active)
@@ -259,6 +286,7 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
         presentationActive = active;
         if (!active || disposed || lifetime.IsCancellationRequested) return;
         if (latest is { } snapshot) ApplySnapshot(snapshot);
+        LiveFileEvents = auditBuffer.Reverse().ToArray();
         if (historyDirty && historyOffset == 0) _ = RunAsync(ReloadHistoryAsync);
     }
 
@@ -354,6 +382,8 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
         }
         await Task.Run(() => store.Watch(path, threshold), lifetime.Token);
         await LoadWatchedAsync();
+        ConfigureLiveSysmon();
+        await ConfigureEtwAsync();
         Feedback = $"Aplicación guardada: {Path.GetFileName(path)}.";
     }
 
@@ -363,6 +393,8 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
         if (SelectedWatched is not { } selected) { Feedback = "Selecciona una aplicación vigilada."; return; }
         await Task.Run(() => store.RemoveWatched(selected.Executable), lifetime.Token);
         await LoadWatchedAsync();
+        ConfigureLiveSysmon();
+        await ConfigureEtwAsync();
     });
 
     private async Task LoadWatchedAsync()
@@ -402,6 +434,7 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
         MonitoredFolders = await Task.Run(store.GetFolders, lifetime.Token);
         FileReads = [];
         AuditStatus = "El ámbito cambió. Consulta de nuevo el registro de Windows.";
+        await LoadAuditScopeAsync();
         if (IsMonitoring) FolderStatus = folders.Configure(MonitoredFolders);
     }
 
@@ -560,15 +593,20 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
         if (!int.TryParse(Interval, out int seconds) || seconds is < 2 or > 60 ||
             !int.TryParse(Retention, out int days) || days is < 1 or > 365 ||
             !int.TryParse(EventLimit, out int entries) || entries is < 100 or > 50_000 ||
-            !int.TryParse(FileThreshold, out int limit) || limit is < 10 or > 256)
+            !int.TryParse(FileThreshold, out int limit) || limit is < 10 or > 256 ||
+            !int.TryParse(HistoryMiB, out int size) || size is < 1 or > 256)
         {
-            Feedback = "Usa intervalos de 2–60 s, retención de 1–365 días, límites de 100–50 000 registros y un umbral de 10–256 rutas.";
+            Feedback = "Usa intervalos de 2–60 s, retención de 1–365 días, límites de 100–50 000 registros, un umbral de 10–256 rutas y una cuota de 1–256 MiB.";
             return;
         }
 
-        var updated = new GuardianSettings(LightTheme, ReduceMotion, seconds, days, entries, IsMonitoring, limit, KeepFileNames, SystemBackdrop);
+        var updated = new GuardianSettings(LightTheme, ReduceMotion, seconds, days, entries, IsMonitoring, limit, KeepFileNames, SystemBackdrop, UseEtw, UseSysmon, size, OmitApplicationNames);
         await Task.Run(() => store.SaveSettings(updated), lifetime.Token);
+        bool restartSysmon = settings.EnableSysmon != updated.EnableSysmon;
+        bool restartEtw = settings.EnableEtw != updated.EnableEtw;
         settings = updated;
+        if (restartEtw) await ConfigureEtwAsync();
+        if (restartSysmon) ConfigureLiveSysmon();
         Feedback = "Configuración guardada.";
         await ReloadHistoryAsync();
     });

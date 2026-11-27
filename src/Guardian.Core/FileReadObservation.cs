@@ -3,18 +3,29 @@ using System.Globalization;
 namespace Guardian.Core;
 
 public sealed record FileReadObservation(DateTimeOffset ObservedUtc, string RelativePath, int? Pid,
-    string? ImagePath, string? Application = null, string? ConcurrentEndpoints = null)
+    string? ImagePath, string? Application = null, string? ConcurrentEndpoints = null, string Operation = "Lectura/listado")
 {
     public static FileReadObservation? FromAudit(DateTimeOffset observed, IReadOnlyDictionary<string, string> fields,
-        IReadOnlyList<string> folders)
+        IReadOnlyList<string> folders, bool onlyRead = true)
     {
         if (!fields.TryGetValue("ObjectType", out var type) || type != "File" ||
-            !TryHex(fields.GetValueOrDefault("AccessMask"), out var mask) || (mask & 1) == 0 ||
+            !TryHex(fields.GetValueOrDefault("AccessMask"), out var mask) || (onlyRead && (mask & 1) == 0) ||
             !fields.TryGetValue("ObjectName", out var path) || !Path.IsPathFullyQualified(path)) return null;
 
         string fullPath;
         try { fullPath = Path.GetFullPath(path); }
         catch (Exception error) when (error is ArgumentException or IOException or NotSupportedException) { return null; }
+
+        var operations = new List<string>(4);
+        if ((mask & 1) != 0) operations.Add("Lectura/listado");
+        if (!onlyRead)
+        {
+            if ((mask & 0x6) != 0) operations.Add("Escritura");
+            if ((mask & 0x110) != 0) operations.Add("Cambio de atributos");
+            if ((mask & 0x10040) != 0) operations.Add("Acceso de eliminación");
+        }
+        if (operations.Count == 0) return null;
+        string operation = string.Join(" + ", operations);
 
         foreach (var folder in folders.OrderByDescending(folder => folder.Length))
         {
@@ -25,7 +36,7 @@ public sealed record FileReadObservation(DateTimeOffset ObservedUtc, string Rela
             int? pid = TryHex(fields.GetValueOrDefault("ProcessId"), out var number) && number is > 0 and <= int.MaxValue
                 ? (int)number : null;
             string? image = fields.GetValueOrDefault("ProcessName");
-            return new(observed, fullPath[prefix.Length..], pid, string.IsNullOrWhiteSpace(image) || image == "-" ? null : image);
+            return new(observed, fullPath[prefix.Length..], pid, string.IsNullOrWhiteSpace(image) || image == "-" ? null : image, Operation: operation);
         }
         return null;
     }

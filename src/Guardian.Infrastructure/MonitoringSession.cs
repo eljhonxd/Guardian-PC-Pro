@@ -16,6 +16,7 @@ public sealed class MonitoringSession(IProcessSensor processes, INetworkSensor n
     LocalStore store, SustainedCpuRule detector)
 {
     private DateTimeOffset? lastMaintenance;
+    private readonly ConnectionObservations connectionHistory = new();
 
     public Snapshot Collect(GuardianSettings settings, CancellationToken token)
     {
@@ -26,7 +27,9 @@ public sealed class MonitoringSession(IProcessSensor processes, INetworkSensor n
         var names = process.Data.Where(item => item.StartedUtc.HasValue).ToDictionary(item => (item.Pid, item.StartedUtc), item => item.Name);
         connections = connections with
         {
-            Data = connections.Data.Select(item => item with { Application = names.GetValueOrDefault((item.Pid, item.OwnerStartedUtc)) }).ToArray()
+            Data = connectionHistory.Read(time, connections.Data.Select(item => item with
+            { Application = names.GetValueOrDefault((item.Pid, item.OwnerStartedUtc)) }).ToArray(),
+                connections.State == SensorState.Available)
         };
 
         var watched = store.GetWatched();
@@ -68,6 +71,7 @@ public sealed class MonitoringSession(IProcessSensor processes, INetworkSensor n
 
     public void Reset()
     {
+        connectionHistory.Clear();
         processes.Reset();
         resources.Reset();
         detector.Reset();

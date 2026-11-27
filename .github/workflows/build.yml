@@ -26,7 +26,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - name: Preparar motor YARA para pruebas sintéticas
+        run: ./scripts/Install-Yara-Fixture-CI.ps1
       - run: ./scripts/Test-Windows.ps1
+        env:
+          GUARDIAN_ETW_FIXTURE: '1'
       - name: Instalar Inno Setup oficial
         run: ./scripts/Install-Inno-CI.ps1
       - name: Publicar ZIP, compilar el instalador y generar hashes

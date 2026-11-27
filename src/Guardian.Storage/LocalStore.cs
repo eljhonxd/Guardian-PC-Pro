@@ -33,6 +33,13 @@ public sealed class LocalStore(string databasePath, IEventEvidenceProtection? ev
                 path TEXT PRIMARY KEY COLLATE NOCASE, threshold REAL NOT NULL, peak INTEGER NOT NULL
             );
             CREATE TABLE IF NOT EXISTS folders (path TEXT PRIMARY KEY COLLATE NOCASE);
+            CREATE TABLE IF NOT EXISTS audit_scope (
+                path TEXT PRIMARY KEY COLLATE NOCASE REFERENCES folders(path) ON DELETE CASCADE
+            );
+            CREATE TABLE IF NOT EXISTS integrity (
+                path TEXT PRIMARY KEY COLLATE NOCASE REFERENCES watched(path) ON DELETE CASCADE,
+                digest TEXT NOT NULL, notified TEXT
+            );
             """;
         command.ExecuteNonQuery();
     }
@@ -71,6 +78,16 @@ public sealed class LocalStore(string databasePath, IEventEvidenceProtection? ev
     {
         using var connection = Open();
         using var transaction = connection.BeginTransaction();
+        var settings = LoadSettings(connection, transaction);
+        InsertEvents(connection, transaction, events, settings.OmitApplicationNames);
+        Trim(connection, transaction, settings, now);
+        transaction.Commit();
+    }
+
+    private void InsertEvents(SqliteConnection connection, SqliteTransaction transaction, IReadOnlyList<SecurityEvent> events,
+        bool omitApplicationNames)
+    {
+        if (events.Count == 0) return;
         using var insert = Command(connection, """
             INSERT INTO events(observed,source,application,title,severity,evidence)
             VALUES ($time,$source,$application,$title,$severity,$evidence)
@@ -83,15 +100,12 @@ public sealed class LocalStore(string databasePath, IEventEvidenceProtection? ev
         {
             insert.Parameters["$time"].Value = entry.ObservedUtc.ToUnixTimeMilliseconds();
             insert.Parameters["$source"].Value = entry.Source;
-            insert.Parameters["$application"].Value = entry.Application;
+            insert.Parameters["$application"].Value = omitApplicationNames ? "" : entry.Application;
             insert.Parameters["$title"].Value = entry.Title;
             insert.Parameters["$severity"].Value = (int)entry.Severity;
             insert.Parameters["$evidence"].Value = evidenceProtection is null ? entry.Evidence : evidenceProtection.Protect(entry.Evidence);
             insert.ExecuteNonQuery();
         }
-
-        Trim(connection, transaction, LoadSettings(connection, transaction), now);
-        transaction.Commit();
     }
 
     private static void Trim(SqliteConnection connection, SqliteTransaction transaction, GuardianSettings settings, DateTimeOffset now)
@@ -99,7 +113,15 @@ public sealed class LocalStore(string databasePath, IEventEvidenceProtection? ev
         using var trim = Command(connection, """
             DELETE FROM events WHERE observed < $cutoff;
             DELETE FROM events WHERE id IN (SELECT id FROM events ORDER BY observed DESC,id DESC LIMIT -1 OFFSET $limit);
-            """, ("$cutoff", now.AddDays(-settings.RetentionDays).ToUnixTimeMilliseconds()), ("$limit", settings.EventLimit));
+            DELETE FROM events WHERE id IN (
+                SELECT id FROM (
+                    SELECT id,SUM(64+length(CAST(source AS BLOB))+length(CAST(application AS BLOB))+
+                        length(CAST(title AS BLOB))+length(CAST(evidence AS BLOB)))
+                        OVER (ORDER BY observed DESC,id DESC ROWS UNBOUNDED PRECEDING) AS total
+                    FROM events
+                ) WHERE total > $bytes
+            );
+            """, ("$cutoff", now.AddDays(-settings.RetentionDays).ToUnixTimeMilliseconds()), ("$limit", settings.EventLimit), ("$bytes", settings.HistoryMiB * 1048576L));
         trim.Transaction = transaction;
         trim.ExecuteNonQuery();
     }
@@ -162,6 +184,80 @@ public sealed class LocalStore(string databasePath, IEventEvidenceProtection? ev
         using var connection = Open();
         using var command = Command(connection, "DELETE FROM events; PRAGMA wal_checkpoint(TRUNCATE);");
         command.ExecuteNonQuery();
+    }
+
+    public int ClearBefore(DateTimeOffset cutoff)
+    {
+        using var connection = Open();
+        using var command = Command(connection, "DELETE FROM events WHERE observed < $cutoff",
+            ("$cutoff", cutoff.ToUnixTimeMilliseconds()));
+        int erased = command.ExecuteNonQuery();
+        using var checkpoint = Command(connection, "PRAGMA wal_checkpoint(TRUNCATE)");
+        checkpoint.ExecuteNonQuery();
+        return erased;
+    }
+
+    public IReadOnlyList<string> GetAuditFolders()
+    {
+        using var connection = Open();
+        using var command = Command(connection, "SELECT path FROM audit_scope ORDER BY path");
+        using var reader = command.ExecuteReader();
+        var paths = new List<string>();
+        while (reader.Read()) paths.Add(reader.GetString(0));
+        return paths;
+    }
+
+    public void SetFolderAudit(string path, bool enabled)
+    {
+        using var connection = Open();
+        using var command = Command(connection, enabled
+            ? "INSERT OR IGNORE INTO audit_scope(path) SELECT path FROM folders WHERE path=$path"
+            : "DELETE FROM audit_scope WHERE path=$path", ("$path", path));
+        command.ExecuteNonQuery();
+    }
+
+    public void SetIntegrityBaseline(string path, string digest)
+    {
+        using var connection = Open();
+        using var command = Command(connection, """
+            INSERT INTO integrity(path,digest) SELECT path,$digest FROM watched WHERE path=$path
+            ON CONFLICT(path) DO UPDATE SET digest=excluded.digest,notified=NULL
+            """, ("$path", path), ("$digest", digest));
+        if (command.ExecuteNonQuery() == 0) throw new InvalidOperationException("La aplicación ya no está en vigilancia.");
+    }
+
+    public IReadOnlyList<IntegrityBaseline> GetIntegrityBaselines()
+    {
+        using var connection = Open();
+        using var command = Command(connection, "SELECT path,digest,notified FROM integrity ORDER BY path");
+        using var reader = command.ExecuteReader();
+        var items = new List<IntegrityBaseline>();
+        while (reader.Read()) items.Add(new(reader.GetString(0), reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2)));
+        return items;
+    }
+
+    public void RemoveIntegrityBaseline(string path)
+    {
+        using var connection = Open();
+        using var command = Command(connection, "DELETE FROM integrity WHERE path=$path", ("$path", path));
+        command.ExecuteNonQuery();
+    }
+
+    public bool RecordIntegrityChange(IntegrityBaseline baseline, string digest, SecurityEvent entry)
+    {
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        using var update = Command(connection, """
+            UPDATE integrity SET notified=$new WHERE path=$path AND digest=$baseline
+            AND (notified IS NULL OR notified <> $new)
+            """, ("$new", digest), ("$path", baseline.Path), ("$baseline", baseline.Digest));
+        update.Transaction = transaction;
+        if (update.ExecuteNonQuery() == 0) return false;
+        var settings = LoadSettings(connection, transaction);
+        InsertEvents(connection, transaction, [entry], settings.OmitApplicationNames);
+        Trim(connection, transaction, settings, entry.ObservedUtc);
+        transaction.Commit();
+        return true;
     }
 
     public IReadOnlyList<WatchedApplication> GetWatched()
@@ -244,7 +340,7 @@ public sealed class LocalStore(string databasePath, IEventEvidenceProtection? ev
         try
         {
             connection.Open();
-            using var pragma = Command(connection, "PRAGMA secure_delete = ON;");
+            using var pragma = Command(connection, "PRAGMA secure_delete = ON; PRAGMA foreign_keys = ON; PRAGMA journal_size_limit = 1048576;");
             pragma.ExecuteNonQuery();
             return connection;
         }

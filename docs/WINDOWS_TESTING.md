@@ -44,3 +44,14 @@ La batería nativa valida el proceso actual, memoria, escucha TCP de bucle local
 8. Prueba Mica, Acrylic y sólido en los dos temas. Usa alto contraste, escala de 200 %, animaciones reducidas y restauración desde la bandeja. Mide memoria y CPU con la ventana visible y oculta.
 
 [Informe de la fase 2](PHASE_2_VALIDATION.md)
+
+## Casos de aceptación de 0.3.0
+
+1. Activa ETW de forma explícita y selecciona un ejecutable sintético. Contrasta los contadores de TCP/UDP en bucle local y la E/S física con una herramienta de Windows. Registra casos con caché, sin permisos, con carga y con procesos que terminan entre muestras. Verifica pausa, reanudación y cierre.
+2. Instala y configura Sysmon en un equipo de pruebas autorizado si quieres comprobar la integración. Habilita el evento 3 solo para la imagen de prueba y contrasta su ProcessGuid y destino con el registro de Sysmon. Repite sin Sysmon para comprobar el estado de cobertura.
+3. Usa el asistente con una carpeta temporal propia. En la pestaña Auditoría selecciona **Éxito**, tu cuenta y solo los derechos de lectura, escritura, atributos o eliminación que vas a probar. Limita la herencia a la carpeta de prueba. Autoriza la lectura en Guardian y genera los eventos con texto sintético. Revoca la autorización en Guardian y elimina exactamente la entrada de auditoría de prueba en Propiedades.
+4. Registra como referencia un ejecutable sintético en una carpeta temporal. Cámbialo sin ejecutarlo y espera dos comprobaciones. Verifica una alerta de revisión, reinicia Guardian y comprueba que el mismo SHA-256 no genera una alerta duplicada. Sustituye o quita la referencia según corresponda.
+5. Revisa la ficha de la aplicación en temas claro y oscuro, con 100 %, 150 % y 200 % de escala, alto contraste y animaciones reducidas. Mide consumo con [el procedimiento reproducible](PERFORMANCE.md).
+6. Confirma la purga por fecha en una base sintética y comprueba que la cuota afecta a los registros retenidos. Prueba instalación, salida hacia la bandeja, cierre y desinstalación sobre Windows 11 con Defender y Kaspersky en sus respectivos equipos.
+
+El job de Windows Server ejecuta pruebas sintéticas de bucle local para ETW y de coincidencia/sin coincidencia para YARA. Estos casos de escritorio amplían la cobertura y quedan pendientes hasta ejecutarse allí.

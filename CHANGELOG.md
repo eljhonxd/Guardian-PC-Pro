@@ -1,5 +1,12 @@
 # Registro de cambios
 
+## 0.3.0 · Monitorización avanzada
+
+- ETW optativo con métricas por proceso, continuidad observada de conexiones y Sysmon local.
+- Auditoría 4663 en directo por carpeta autorizada con asistente de configuración.
+- Referencias de integridad SHA-256, inventario de servicios y tareas y análisis YARA cancelable.
+- Cuota lógica y purga por fecha, métricas propias, ficha por pestañas y pruebas sintéticas de Windows.
+
 ## 0.2.0 · Fase de validación
 
 - Auditoría Windows 4663 de carpetas seleccionadas, correlación por identidad y sesiones RDP activas.

@@ -1,22 +1,24 @@
-# Estado de funcionalidades · 0.2.0
+# Estado de funcionalidades · 0.3.0
 
-La tabla indica el código disponible y la validación que queda pendiente. La auditoría inferior recoge el punto de partida 0.1.0 y cubre las 34 secciones del encargo original.
+La tabla describe la implementación y las comprobaciones pendientes. Los resultados de compilación y pruebas corresponden al commit de la ejecución de GitHub Actions. La auditoría histórica de 0.1.0 se conserva más abajo.
 
-| Área | Alcance en fase 2 | Validación o trabajo pendiente |
+| Área | Alcance en 0.3.0 | Límites y verificación pendiente |
 | --- | --- | --- |
-| Interfaz | Conserva el diseño, temas, controles y animaciones. Añade Mica/Acrylic por DWM y opción sólida. | Apariencia, contraste, alto DPI y resoluciones en Windows 11. |
-| Panel y rendimiento | Contadores y gráficas de CPU, RAM y red. Las tablas dejan de reconstruirse con la ventana oculta. | Medir CPU, RAM y estabilidad en el equipo objetivo. |
-| Procesos y red | Compara PID e inicio al enlazar instantáneas. Si falta la identidad, se muestra el PID sin nombre asociado. | Medir coste de comprobar la identidad. Faltan duración, dominios, dirección y bytes por PID. |
-| Carpetas | FSW para cambios y consulta manual de Security 4663 en carpetas seleccionadas. Usa la imagen y el PID informados por Windows. | Validar SACL real y eventos ReadData/ListDirectory con permisos limitados. |
-| Correlación y apps vigiladas | Instancias, hijos observados, extremos en una muestra cercana y lecturas 4663 por ejecutable. | La asociación es temporal. Faltan conexiones a lo largo del tiempo, disco y cambios de integridad. |
-| Accesos remotos | WTS enumera sesiones activas RDP. Se conserva el historial de inicio remoto de Windows. | Sesión RDP real y cuentas con cobertura restringida. |
-| Detección | Conserva heurísticas y Defender. YARA opcional con motor local, verificación SHA-256, plazo y reglas sin inclusiones ni módulos. | Ejecutar motor oficial con regla y archivo sintéticos en escritorio. ETW y Sysmon siguen pendientes. |
-| Firewall | Consulta perfiles y permite crear o revertir una regla propia de bloqueo saliente con confirmación. | Validar con una aplicación de prueba y en política administrada. Falta inventario general. |
-| Privacidad | Muestra políticas administrativas predeterminadas de cámara y micrófono, con enlaces a Configuración para el detalle. | Windows no expone aquí un inventario por aplicación. |
-| Inicio | Conserva Run/RunOnce y carpetas de inicio. | Servicios, tareas y verificación de cada entrada. |
-| Historial | Protección DPAPI de evidencia nueva. FSW omite rutas completas y por defecto también nombres. Consulta 4663 en memoria. | Registros anteriores y metadatos quedan legibles para el mismo perfil. Falta cifrado integral, cuota por bytes y fecha final en UI. |
-| Alertas | Mantiene umbrales, revisión, historial y bandeja. | Acciones nativas de toast y reglas de notificaciones avanzadas. |
-| Distribución | Workflow con instalación de Inno Setup oficial y SHA-256 fijado, más ZIP, EXE y archivos TRX. | Comprobar resultado de cada ejecución de CI. Firma digital y desinstalación real pendientes. |
+| Interfaz | Conserva el diseño y las animaciones. Añade pestañas temáticas de procesos, conexiones, archivos, rendimiento e historial por aplicación. | Revisar alto contraste, teclado, DPI y espacios de pantalla en escritorio. |
+| ETW | Sesión propia de Windows, optativa, en memoria. Observa transferencia de disco físico y tráfico TCP/UDP en intervalos de procesos vigilados. | Puede requerir permisos, omitir E/S en caché o atribuida al sistema y perder eventos. Faltan mediciones con cargas variadas. |
+| IP Helper | Muestra extremos y continuidad observada de TCP por PID más hora de inicio. | Una conexión que termina y se recrea entre muestras puede compartir su tupla. UDP y TCP incompleto carecen de duración. |
+| Auditoría de carpetas | Asistente para abrir propiedades, consentimiento por carpeta y revocación en Guardian. 4663 en directo distingue lectura/listado, escritura, atributos y derecho de eliminación. | El usuario autorizado administra SACL y política de Windows. La máscara de eliminación indica acceso. FileSystemWatcher registra cambios de nombre y eliminaciones observadas. |
+| Sysmon | Suscripción optativa al evento 3 para imágenes vigiladas, con ProcessGuid y destino según el proveedor. | Sysmon debe estar instalado y configurado para el evento 3. Falta comprobarlo con una instalación real. |
+| Correlación | Une secuencias de ventana breve a identidades vigentes por PID, inicio y, para 4663, ruta de imagen. Nunca usa tráfico para inferir transferencia de documentos. | Los eventos sin identidad corroborada conservan los campos de Windows. |
+| Integridad | Referencias SHA-256 de ejecutables seleccionados. Dos lecturas coincidentes y registro atómico por cambio. | Solo archivos locales admisibles de hasta 64 MiB; archivos bloqueados se omiten. Cambios legítimos exigen revisión. |
+| Inventario | Run/RunOnce, Inicio, servicios y tareas por APIs locales de Windows. | Vista de lectura con cobertura de permisos y límites de enumeración. |
+| YARA | Análisis local bajo demanda con hash, plazo y cancelación, sin módulos ni inclusiones. CI usa motor oficial y archivo inocuo. | Motor separado de la aplicación. La procedencia del binario y sus dependencias depende del propietario. |
+| Historial | Evidencia DPAPI, cuota lógica de 1–256 MiB, caducidad, purga por fecha y opción de omitir nombres de apps en nuevos registros. | La cuota no fija tamaño físico de SQLite ni de sus copias. Antecedentes y configuración conservan formato. |
+| Rendimiento | Panel de CPU, RAM, memoria privada, identificadores e hilos. Script de medición por escenarios. | Comparaciones de rendimiento y fugas prolongadas pendientes en escritorio. |
+| Funciones conservadas | WTS, Defender, privacidad de cámara/micrófono, firewall reversible, exportación, bandeja y temas. | Validación nativa interactiva y coexistencia con Kaspersky y Defender pendientes. |
+| Distribución | CI genera EXE, ZIP y SHA-256 tras las pruebas. | Firma digital y validación interactiva de instalación/desinstalación. |
+
+[Pruebas de la fase 3](PHASE_3_VALIDATION.md)
 
 ## Auditoría de la versión 0.1.0 frente a los requisitos originales
 

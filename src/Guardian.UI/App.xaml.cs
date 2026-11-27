@@ -55,6 +55,10 @@ public partial class App : Application
             .AddSingleton<RemoteSessions>()
             .AddSingleton<ApplicationFirewall>()
             .AddSingleton<SystemInventory>()
+            .AddSingleton<KernelActivity>()
+            .AddSingleton<AdvancedEventSources>()
+            .AddSingleton<SelfPerformance>()
+            .AddSingleton<BackgroundInventory>()
             .AddSingleton<MainViewModel>()
             .AddSingleton<MainWindow>()
             .BuildServiceProvider();

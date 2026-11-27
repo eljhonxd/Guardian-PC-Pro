@@ -1,8 +1,8 @@
 ﻿[Setup]
 AppId={{0DBD4462-F16E-42BC-A74C-54B1E719DB44}
 AppName=Guardian PC Pro
-AppVersion=0.2.0
-VersionInfoVersion=0.2.0.0
+AppVersion=0.3.0
+VersionInfoVersion=0.3.0.0
 DefaultDirName={localappdata}\Programs\Guardian PC Pro
 DefaultGroupName=Guardian PC Pro
 DisableDirPage=no

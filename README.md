@@ -34,3 +34,5 @@ Linux admite compilación cruzada mediante `EnableWindowsTargeting`. La ejecuci�
 - [Solución de problemas](docs/TROUBLESHOOTING.md) y [registro de cambios](CHANGELOG.md)
 
 - [Resultados de la fase 2](docs/PHASE_2_VALIDATION.md)
+
+- [Validación 0.3.0](docs/PHASE_3_VALIDATION.md) y [medición de rendimiento](docs/PERFORMANCE.md)

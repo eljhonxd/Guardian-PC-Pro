@@ -17,3 +17,11 @@ Guardian agrega o revierte únicamente su regla saliente identificada y comprueb
 YARA ejecuta un binario local externo autorizado por el usuario. El hash vincula el ejecutable a una referencia confiable aportada; la carpeta y las bibliotecas dependen también de esa procedencia. La salida de YARA se presenta como evidencia para revisión. No se ejecuta el archivo analizado.
 
 La retención elimina filas de historial. El desinstalador elimina la base local solo al confirmar la opción correspondiente. Los sensores no borran archivos personales. La compatibilidad sin conexión se deriva de la revisión y de las pruebas portables sin restauración. Falta la prueba con el escritorio Windows desconectado.
+
+## Revisión de la fase 3
+
+Guardian inicia ETW solo al habilitarlo y vigilar una aplicación. Usa StartTraceW, TraceSetInformation y una sesión nominada propia consumida con TraceEvent. Las clases habilitadas son hilos, disco físico y TCP/IP. No se habilitan trazas de contenido, pilas ni eventos de línea de comandos. El filtro final conserva contadores de instancias seleccionadas que coinciden al avanzar la muestra. Las trazas quedan en memoria. En un cierre normal se detiene la sesión por su propio identificador. Una terminación forzada puede requerir que una persona autorizada compruebe y cierre la sesión visible con nombre GuardianPCPro o reinicie el equipo.
+
+La auditoría en directo se autoriza por carpeta y puede revocarse. Guardian no cambia la SACL, la política de Windows ni la configuración de Sysmon. El proceso registra metadatos de eventos solo en memoria para esas vistas. El historial durable puede omitir nombres de aplicaciones y mantiene DPAPI para evidencia nueva. La cuota cubre el tamaño lógico aproximado de los eventos retenidos. Los archivos SQLite pueden reutilizar espacio ya asignado.
+
+La integridad registra SHA-256 con consentimiento para ejecutables locales de la lista. Se repite la observación antes de alertar. La base y los archivos del mismo perfil siguen a alcance de programas con ese usuario. No se desactivan productos de seguridad ni se requieren excepciones de antivirus.

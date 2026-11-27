@@ -11,7 +11,7 @@ public sealed record ProcessObservation(int Pid, string Name, DateTimeOffset? St
 }
 
 public sealed record ConnectionObservation(int Pid, string Protocol, string LocalEndpoint,
-    string? RemoteEndpoint, string? State, string? Application = null, DateTimeOffset? OwnerStartedUtc = null);
+    string? RemoteEndpoint, string? State, string? Application = null, DateTimeOffset? OwnerStartedUtc = null, TimeSpan? ObservedDuration = null);
 
 public sealed record ResourceObservation(double? CpuPercent, double? MemoryPercent, double? NetworkBytesPerSecond);
 
@@ -44,7 +44,8 @@ public sealed record TimelineQuery(string Search = "", Severity? Severity = null
 
 public sealed record GuardianSettings(bool LightTheme = false, bool ReduceMotion = false, int IntervalSeconds = 5,
     int RetentionDays = 14, int EventLimit = 10_000, bool StartMonitoring = true, int FileChangeThreshold = 40,
-    bool KeepFileNames = false, int WindowBackdrop = 2)
+    bool KeepFileNames = false, int WindowBackdrop = 2, bool EnableEtw = false, bool EnableSysmon = false,
+    int HistoryMiB = 32, bool OmitApplicationNames = false)
 {
     public void Validate()
     {
@@ -54,6 +55,8 @@ public sealed record GuardianSettings(bool LightTheme = false, bool ReduceMotion
         ArgumentOutOfRangeException.ThrowIfGreaterThan(RetentionDays, 365);
         ArgumentOutOfRangeException.ThrowIfLessThan(EventLimit, 100);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(EventLimit, 50_000);
+        ArgumentOutOfRangeException.ThrowIfLessThan(HistoryMiB, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(HistoryMiB, 256);
         if (WindowBackdrop is not (1 or 2 or 3)) throw new ArgumentOutOfRangeException(nameof(WindowBackdrop));
         ArgumentOutOfRangeException.ThrowIfLessThan(FileChangeThreshold, 10);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(FileChangeThreshold, 256);

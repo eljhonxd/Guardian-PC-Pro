@@ -26,6 +26,8 @@ Core, Storage, Infrastructure, ThreatDetection y FileMonitor usan `net10.0`. Los
 | Microsoft.Extensions.DependencyInjection | 10.0.15 | MIT |
 | Microsoft.Data.Sqlite | 10.0.15 | MIT |
 | System.Security.Cryptography.ProtectedData | 10.0.15 | MIT |
+| Microsoft.Diagnostics.Tracing.TraceEvent | 4.0.2 | MIT |
+| System.ServiceProcess.ServiceController | 10.0.15 | MIT |
 | System.Diagnostics.EventLog | 10.0.15 | MIT |
 | Microsoft.NET.Test.Sdk | 18.12.0 | MIT |
 | xUnit | 2.9.3 | Apache-2.0 |
