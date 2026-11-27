@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Guardian.Core/Guardian.Core.csproj" />
+    <ProjectReference Include="../Guardian.ThreatDetection/Guardian.ThreatDetection.csproj" />
+    <ProjectReference Include="../Guardian.Storage/Guardian.Storage.csproj" />
+  </ItemGroup>
+</Project>

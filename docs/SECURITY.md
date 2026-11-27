@@ -1,0 +1,19 @@
+# Seguridad
+
+La aplicación usa los permisos del usuario actual y se instala por usuario. Windows puede restringir campos de procesos y registros. Guardian indica la cobertura parcial o la falta de acceso.
+
+Una alerta heurística muestra «requiere revisión». La categoría confirmada se reserva para detecciones publicadas por fuentes reconocidas, como Microsoft Defender. La comprobación de un ejecutable usa SHA-256 y Authenticode con la confianza local. La revocación en línea queda fuera de esta comprobación.
+
+Los artefactos iniciales carecen de firma propia. Compara su SHA-256 con un valor obtenido por un canal fiable.
+
+Reporta problemas a los mantenedores por un canal privado. Incluye la versión y pasos con datos sintéticos. [Modelo de amenazas](THREAT_MODEL.md)
+
+## Revisión de la fase 2
+
+Los sensores utilizan IP Helper, procesos, WTS, Event Log, WSC, registro local y DWM. En la revisión del código de producción, la muestra de red consulta metadatos del sistema. Los clientes HTTP se limitan a la automatización de compilación. Guardian carece de telemetría, carga de archivos y recopilación de credenciales. La aplicación no solicita elevación ni cambia Defender o Kaspersky. El bloqueo del firewall exige confirmación y permisos ya disponibles. La comprobación de compatibilidad efectiva con ambos antivirus en Windows sigue pendiente.
+
+Guardian agrega o revierte únicamente su regla saliente identificada y comprueba sus atributos antes de tocar una existente. La regla queda en Windows hasta que se revierta y también puede retirarse desde el Firewall de Windows. Una política administrada puede impedir el cambio o su efecto. El historial registra la acción confirmada cuando SQLite está disponible.
+
+YARA ejecuta un binario local externo autorizado por el usuario. El hash vincula el ejecutable a una referencia confiable aportada; la carpeta y las bibliotecas dependen también de esa procedencia. La salida de YARA se presenta como evidencia para revisión. No se ejecuta el archivo analizado.
+
+La retención elimina filas de historial. El desinstalador elimina la base local solo al confirmar la opción correspondiente. Los sensores no borran archivos personales. La compatibilidad sin conexión se deriva de la revisión y de las pruebas portables sin restauración. Falta la prueba con el escritorio Windows desconectado.

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Guardian.Windows/Guardian.Windows.csproj" />
+    <ProjectReference Include="../../src/Guardian.Processes/Guardian.Processes.csproj" />
+    <ProjectReference Include="../../src/Guardian.Network/Guardian.Network.csproj" />
+    <ProjectReference Include="../../src/Guardian.Privacy/Guardian.Privacy.csproj" />
+    <ProjectReference Include="../../src/Guardian.RemoteAccess/Guardian.RemoteAccess.csproj" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

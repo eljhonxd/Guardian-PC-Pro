@@ -1,0 +1,629 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Windows;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Guardian.Core;
+using Guardian.FileMonitor;
+using Guardian.Infrastructure;
+using Guardian.Privacy;
+using Guardian.Processes;
+using Guardian.RemoteAccess;
+using Guardian.Storage;
+using Guardian.ThreatDetection;
+using Guardian.Windows;
+using Microsoft.Win32;
+
+namespace Guardian.UI;
+
+public sealed partial class MainViewModel(LocalStore store, MonitoringSession monitor, FolderMonitor folders,
+    WindowsEventSources eventSources, SystemInventory inventory, FileChangeRule fileRule,
+    FolderAudit folderAudit, RemoteSessions remoteSessions, ApplicationFirewall applicationFirewall) : ObservableObject, IDisposable
+{
+    private readonly FolderAudit audit = folderAudit;
+    private readonly RemoteSessions sessions = remoteSessions;
+    private readonly ApplicationFirewall appFirewall = applicationFirewall;
+    private bool presentationActive = true;
+    private bool historyDirty;
+    private readonly Queue<double?> networkSamples = new();
+    private const int PageSize = 75;
+    private GuardianSettings settings = new();
+    private CancellationTokenSource? sampling;
+    private Task? loop;
+    private readonly CancellationTokenSource lifetime = new();
+    private Snapshot? latest;
+    private readonly Queue<double?> cpuSamples = new();
+    private readonly Queue<double?> memorySamples = new();
+    private readonly Dictionary<(string Path, long Length, long Modified), (string Hash, string Signature)> executableChecks = new();
+    private DateTimeOffset nextNotification;
+    private int historyOffset;
+    private int historyRequest;
+    private bool disposed;
+    private bool initialized;
+
+    public event Action<bool>? ThemeChanged;
+    public event Action<SecurityEvent>? ShowAlert;
+    public event Action? ViewHistory;
+
+    [ObservableProperty] private bool compactMenu;
+    [ObservableProperty] private bool isMonitoring;
+    [ObservableProperty] private bool lightTheme;
+    [ObservableProperty] private bool reduceMotion;
+    [ObservableProperty] private bool alertsMuted;
+    [ObservableProperty] private string interval = "5";
+    [ObservableProperty] private string retention = "14";
+    [ObservableProperty] private string eventLimit = "10000";
+    [ObservableProperty] private string fileThreshold = "40";
+    [ObservableProperty] private string status = "Iniciando…";
+    [ObservableProperty] private string feedback = "";
+    [ObservableProperty] private string lastSample = "—";
+    [ObservableProperty] private string sensorSummary = "Esperando la primera muestra.";
+    [ObservableProperty] private string alertSummary = "Esperando la primera muestra.";
+    [ObservableProperty] private string firewallSummary = "Pendiente de consulta.";
+    [ObservableProperty] private string antivirusSummary = "Pendiente de consulta.";
+    [ObservableProperty] private string processCount = "—";
+    [ObservableProperty] private string connectionCount = "—";
+    [ObservableProperty] private string cpu = "—";
+    [ObservableProperty] private string memory = "—";
+    [ObservableProperty] private string network = "—";
+    [ObservableProperty] private string processFilter = "";
+    [ObservableProperty] private string networkFilter = "";
+    [ObservableProperty] private string historyFilter = "";
+    [ObservableProperty] private string historyPage = "";
+    [ObservableProperty] private DateTime? historyFrom;
+    [ObservableProperty] private string severityFilter = "Todas";
+    [ObservableProperty] private IReadOnlyList<double?> cpuTrend = [];
+    [ObservableProperty] private IReadOnlyList<double?> memoryTrend = [];
+    [ObservableProperty] private IReadOnlyList<double?> networkTrend = [];
+    [ObservableProperty] private double networkTrendMax = 1;
+    [ObservableProperty] private IReadOnlyList<ProcessObservation> processRows = [];
+    [ObservableProperty] private IReadOnlyList<ConnectionObservation> connectionRows = [];
+    [ObservableProperty] private IReadOnlyList<ApplicationActivity> watched = [];
+    [ObservableProperty] private IReadOnlyList<SecurityEvent> history = [];
+    [ObservableProperty] private IReadOnlyList<SecurityEvent> recentHistory = [];
+    [ObservableProperty] private IReadOnlyList<SecurityEvent> remoteEvents = [];
+    [ObservableProperty] private IReadOnlyList<SecurityEvent> defenderEvents = [];
+    [ObservableProperty] private IReadOnlyList<StartupItem> startupItems = [];
+    [ObservableProperty] private IReadOnlyList<FirewallProfile> firewallProfiles = [];
+    [ObservableProperty] private IReadOnlyList<string> monitoredFolders = [];
+    [ObservableProperty] private ProcessObservation? selectedProcess;
+    [ObservableProperty] private ApplicationActivity? selectedWatched;
+    [ObservableProperty] private SecurityEvent? selectedEvent;
+    [ObservableProperty] private string? selectedFolder;
+    [ObservableProperty] private string cpuThreshold = "35";
+    [ObservableProperty] private string processDetails = "";
+    [ObservableProperty] private string folderStatus = "Selecciona carpetas propias para empezar.";
+    [ObservableProperty] private string remoteStatus = "Consulta el registro de seguridad de Windows.";
+    [ObservableProperty] private string defenderStatus = "Consulta las detecciones registradas por Microsoft Defender.";
+    [ObservableProperty] private string startupStatus = "Consulta las entradas del registro y las carpetas de inicio.";
+
+    public IReadOnlyList<string> Severities { get; } = ["Todas", "Informativa", "Riesgo bajo", "Requiere revisión", "Riesgo alto", "Confirmada"];
+    public string MonitorAction => IsMonitoring ? "Pausar" : "Reanudar";
+
+    public async Task InitializeAsync()
+    {
+        await RunAsync(async () =>
+        {
+            settings = await Task.Run(() =>
+            {
+                store.Initialize();
+                return store.LoadSettings();
+            }, lifetime.Token);
+            LightTheme = settings.LightTheme;
+            ReduceMotion = settings.ReduceMotion;
+            Interval = settings.IntervalSeconds.ToString(CultureInfo.CurrentCulture);
+            Retention = settings.RetentionDays.ToString(CultureInfo.CurrentCulture);
+            EventLimit = settings.EventLimit.ToString(CultureInfo.CurrentCulture);
+            FileThreshold = settings.FileChangeThreshold.ToString(CultureInfo.CurrentCulture);
+            KeepFileNames = settings.KeepFileNames;
+            WindowBackdropIndex = settings.WindowBackdrop switch { 2 => 0, 3 => 1, _ => 2 };
+            MonitoredFolders = await Task.Run(store.GetFolders, lifetime.Token);
+            await ReloadHistoryAsync();
+            await LoadWatchedAsync();
+            await LoadFirewallAsync();
+            await LoadAntivirusAsync();
+            initialized = true;
+            if (settings.StartMonitoring) StartSampling();
+            else Status = "Monitorización en pausa";
+        });
+        if (Status == "Iniciando…") Status = "Error de inicialización";
+    }
+
+    partial void OnLightThemeChanged(bool value) => ThemeChanged?.Invoke(value);
+    partial void OnIsMonitoringChanged(bool value) => OnPropertyChanged(nameof(MonitorAction));
+    partial void OnProcessFilterChanged(string value) => ApplyProcessFilter();
+    partial void OnNetworkFilterChanged(string value) => ApplyNetworkFilter();
+
+    [RelayCommand]
+    private void ToggleMenu() => CompactMenu = !CompactMenu;
+
+    [RelayCommand]
+    private async Task ToggleMonitoringAsync()
+    {
+        if (!initialized)
+        {
+            Feedback = "La monitorización requiere que Guardian termine de iniciar.";
+            return;
+        }
+        if (IsMonitoring) await StopSamplingAsync();
+        else StartSampling();
+    }
+
+    private void StartSampling()
+    {
+        if (disposed || lifetime.IsCancellationRequested || sampling is not null) return;
+        sampling = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        IsMonitoring = true;
+        Status = "Monitorización activa";
+        FolderStatus = folders.Configure(MonitoredFolders);
+        loop = SampleAsync(sampling.Token);
+    }
+
+    private async Task StopSamplingAsync()
+    {
+        if (sampling is not { } current) return;
+        current.Cancel();
+        if (loop is { } running) await running;
+        current.Dispose();
+        sampling = null;
+        folders.Stop();
+        folders.Drain();
+        fileRule.Reset();
+        monitor.Reset();
+        IsMonitoring = false;
+        Status = "Monitorización en pausa";
+        FolderStatus = "Monitorización de carpetas en pausa.";
+    }
+
+    private async Task SampleAsync(CancellationToken token)
+    {
+        while (!token.IsCancellationRequested)
+        {
+            try
+            {
+                var current = settings;
+                var result = await Task.Run(() => monitor.Collect(current, token), token);
+                token.ThrowIfCancellationRequested();
+                var observed = folders.Drain();
+                var now = DateTimeOffset.UtcNow;
+                var bursts = fileRule.Evaluate(now, current.FileChangeThreshold, MonitoredFolders, observed);
+                var files = observed.DistinctBy(item => (item.Title, item.Evidence))
+                    .Select(item => FileHistoryPrivacy.Minimize(item, current.KeepFileNames))
+                    .Concat(bursts).ToArray();
+                if (files.Length > 0) await Task.Run(() => store.Record(files, now), token);
+                token.ThrowIfCancellationRequested();
+                latest = result;
+                Append(cpuSamples, result.Resources.Data.CpuPercent);
+                Append(memorySamples, result.Resources.Data.MemoryPercent);
+                Append(networkSamples, result.Resources.Data.NetworkBytesPerSecond / 1024);
+                if (presentationActive) ApplySnapshot(result);
+                var recentAlert = result.NewAlerts.Concat(files).FirstOrDefault(item => item.Severity >= Severity.Review);
+                if (recentAlert is not null)
+                {
+                    AlertSummary = "Actividad por revisar";
+                    if (!AlertsMuted && result.Time >= nextNotification)
+                    {
+                        ShowAlert?.Invoke(recentAlert);
+                        nextNotification = result.Time.AddMinutes(2);
+                    }
+                }
+                if (files.Length > 0 || result.NewAlerts.Count > 0)
+                {
+                    historyDirty = true;
+                    if (presentationActive && historyOffset == 0) await ReloadHistoryAsync();
+                }
+                Status = "Monitorización activa";
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+            catch (Exception error)
+            {
+                Status = "Monitorización incompleta";
+                SensorSummary = $"No se pudo actualizar la muestra. {DescribeError(error)}";
+                Debug.WriteLine(error);
+            }
+
+            try { await Task.Delay(TimeSpan.FromSeconds(settings.IntervalSeconds), token); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+        }
+    }
+
+    private void ApplySnapshot(Snapshot snapshot)
+    {
+        LastSample = snapshot.Time.ToLocalTime().ToString("HH:mm:ss");
+        ProcessCount = snapshot.Processes.State == SensorState.Unavailable ? "—" : snapshot.Processes.Data.Count.ToString("N0");
+        ConnectionCount = snapshot.Network.State == SensorState.Unavailable ? "—" : snapshot.Network.Data.Count.ToString("N0");
+        var counters = snapshot.Resources.Data;
+        Cpu = FormatPercent(counters.CpuPercent);
+        Memory = FormatPercent(counters.MemoryPercent);
+        Network = counters.NetworkBytesPerSecond is double rate ? $"{rate / 1024:N1} KiB/s" : "—";
+        CpuTrend = cpuSamples.ToArray();
+        MemoryTrend = memorySamples.ToArray();
+        NetworkTrend = networkSamples.ToArray();
+        NetworkTrendMax = Math.Max(1, Math.Ceiling(networkSamples.Max() ?? 0));
+        SensorSummary = string.Join("  ·  ", Present("Procesos", snapshot.Processes), Present("Red", snapshot.Network),
+            Present("Rendimiento", snapshot.Resources));
+        if (AlertSummary == "Esperando la primera muestra.") AlertSummary = "Sin alertas detectadas por los sensores activos";
+        ApplyProcessFilter();
+        ApplyNetworkFilter();
+        string? watchedPath = SelectedWatched?.Executable;
+        Watched = snapshot.Watched;
+        SelectedWatched = watchedPath is null ? null : Watched.FirstOrDefault(item => item.Executable == watchedPath);
+    }
+
+    public void SetPresentationActive(bool active)
+    {
+        presentationActive = active;
+        if (!active || disposed || lifetime.IsCancellationRequested) return;
+        if (latest is { } snapshot) ApplySnapshot(snapshot);
+        if (historyDirty && historyOffset == 0) _ = RunAsync(ReloadHistoryAsync);
+    }
+
+    private static void Append(Queue<double?> queue, double? value)
+    {
+        if (queue.Count >= 45) queue.Dequeue();
+        queue.Enqueue(value);
+    }
+
+    private static string FormatPercent(double? value) => value is double number ? $"{number:N1} %" : "—";
+    private static string Present<T>(string name, SensorResult<T> result) => result.State switch
+    {
+        SensorState.Available => $"{name}: disponible",
+        SensorState.Partial => $"{name}: cobertura parcial. {result.Detail}",
+        _ => $"{name}: sensor no disponible. {result.Detail}"
+    };
+
+    private void ApplyProcessFilter()
+    {
+        var selection = SelectedProcess;
+        ProcessRows = latest?.Processes.Data.Where(item => ObservationFilters.Matches(ProcessFilter, item.Name,
+            item.Executable, item.Pid.ToString())).ToArray() ?? [];
+        if (selection?.StartedUtc is not null)
+            SelectedProcess = ProcessRows.FirstOrDefault(item => item.Pid == selection.Pid && item.StartedUtc == selection.StartedUtc);
+    }
+
+    private void ApplyNetworkFilter() => ConnectionRows = latest?.Network.Data.Where(item =>
+        ObservationFilters.Matches(NetworkFilter, item.Application, item.Pid.ToString(), item.LocalEndpoint,
+            item.RemoteEndpoint, item.Protocol, item.State)).ToArray() ?? [];
+
+    [RelayCommand]
+    private Task InspectProcessAsync() => RunAsync(async () =>
+    {
+        if (SelectedProcess?.Executable is not { } path) { Feedback = "Selecciona un proceso con ruta accesible."; return; }
+        ProcessDetails = await Task.Run(async () =>
+        {
+            EnsureFixedFile(path);
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous);
+            var key = (path, file.Length, File.GetLastWriteTimeUtc(path).Ticks);
+            if (!executableChecks.TryGetValue(key, out var check))
+            {
+                string digest = Convert.ToHexString(await SHA256.HashDataAsync(file, lifetime.Token));
+                file.Position = 0;
+                check = (digest, OfflineSignature.Describe(file));
+                if (executableChecks.Count >= 64) executableChecks.Clear();
+                executableChecks[key] = check;
+            }
+            var info = FileVersionInfo.GetVersionInfo(path);
+            return $"{path}\nEmpresa declarada: {info.CompanyName ?? "sin información"}\nSHA-256: {check.Hash}\n{check.Signature}";
+        }, lifetime.Token);
+    });
+
+    [RelayCommand]
+    private void OpenLocation()
+    {
+        try
+        {
+            if (SelectedProcess?.Executable is not { } path) { Feedback = "Selecciona un proceso con ruta accesible."; return; }
+            EnsureLocalPath(path);
+            using var process = Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+        }
+        catch (Exception error) { Feedback = DescribeError(error); }
+    }
+
+    [RelayCommand]
+    private Task AddWatchAsync() => RunAsync(async () =>
+    {
+        var dialog = new OpenFileDialog { Filter = "Ejecutables (*.exe)|*.exe", CheckFileExists = true, Multiselect = false };
+        if (dialog.ShowDialog() == true) await WatchAsync(dialog.FileName);
+    });
+
+    [RelayCommand]
+    private Task WatchProcessAsync() => RunAsync(async () =>
+    {
+        if (SelectedProcess?.Executable is { } path) await WatchAsync(path);
+        else Feedback = "Selecciona un proceso con ruta accesible.";
+    });
+
+    [RelayCommand]
+    private Task SetThresholdAsync() => RunAsync(async () =>
+    {
+        if (SelectedWatched is { } selected) await WatchAsync(selected.Executable);
+        else Feedback = "Selecciona una aplicación vigilada.";
+    });
+
+    private async Task WatchAsync(string path)
+    {
+        EnsureLocalPath(path);
+        if (!double.TryParse(CpuThreshold, out var threshold) || !double.IsFinite(threshold) || threshold is < 1 or > 100)
+        {
+            Feedback = "Introduce un umbral de CPU entre 1 y 100.";
+            return;
+        }
+        await Task.Run(() => store.Watch(path, threshold), lifetime.Token);
+        await LoadWatchedAsync();
+        Feedback = $"Aplicación guardada: {Path.GetFileName(path)}.";
+    }
+
+    [RelayCommand]
+    private Task RemoveWatchAsync() => RunAsync(async () =>
+    {
+        if (SelectedWatched is not { } selected) { Feedback = "Selecciona una aplicación vigilada."; return; }
+        await Task.Run(() => store.RemoveWatched(selected.Executable), lifetime.Token);
+        await LoadWatchedAsync();
+    });
+
+    private async Task LoadWatchedAsync()
+    {
+        var saved = await Task.Run(store.GetWatched, lifetime.Token);
+        var current = Watched.ToDictionary(item => item.Executable, StringComparer.OrdinalIgnoreCase);
+        Watched = saved.Select(item => current.TryGetValue(item.Executable, out var existing)
+            ? existing with { Threshold = item.CpuThreshold }
+            : new ApplicationActivity(Path.GetFileName(item.Executable), item.Executable,
+                item.CpuThreshold, null, null, item.PeakMemory / 1048576d, "")).ToArray();
+    }
+
+    [RelayCommand]
+    private Task AddFolderAsync() => RunAsync(async () =>
+    {
+        var dialog = new OpenFolderDialog { Title = "Selecciona una carpeta propia para observar cambios" };
+        if (dialog.ShowDialog() != true) return;
+        var path = Path.TrimEndingDirectorySeparator(dialog.FolderName);
+        EnsureLocalPath(path);
+        if (string.Equals(Path.GetPathRoot(path), path, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Selecciona una carpeta específica.");
+        if (MonitoredFolders.Count >= 8) throw new InvalidOperationException("Se alcanzó el límite de ocho carpetas.");
+        await Task.Run(() => store.AddFolder(path), lifetime.Token);
+        await ReloadFoldersAsync();
+    });
+
+    [RelayCommand]
+    private Task RemoveFolderAsync() => RunAsync(async () =>
+    {
+        if (SelectedFolder is not { } path) { Feedback = "Selecciona una carpeta de la lista."; return; }
+        await Task.Run(() => store.RemoveFolder(path), lifetime.Token);
+        await ReloadFoldersAsync();
+    });
+
+    private async Task ReloadFoldersAsync()
+    {
+        MonitoredFolders = await Task.Run(store.GetFolders, lifetime.Token);
+        FileReads = [];
+        AuditStatus = "El ámbito cambió. Consulta de nuevo el registro de Windows.";
+        if (IsMonitoring) FolderStatus = folders.Configure(MonitoredFolders);
+    }
+
+    private TimelineQuery CurrentQuery(int limit = PageSize) => new(HistoryFilter,
+        SeverityFilter == "Todas" ? null : (Severity)(Array.IndexOf(Severities.ToArray(), SeverityFilter) - 1),
+        HistoryFrom is DateTime date ? new DateTimeOffset(DateTime.SpecifyKind(date, DateTimeKind.Local)).ToUniversalTime() : null,
+        Offset: limit == PageSize ? historyOffset : 0, Limit: limit);
+
+    private async Task ReloadHistoryAsync()
+    {
+        var request = ++historyRequest;
+        var query = CurrentQuery();
+        var result = await Task.Run(() => (Page: store.Query(query), Recent: store.Query(new TimelineQuery(Limit: 5)),
+            Unreviewed: store.CountUnreviewed()), lifetime.Token);
+        if (request != historyRequest || lifetime.IsCancellationRequested) return;
+        historyDirty = false;
+        History = result.Page;
+        RecentHistory = result.Recent;
+        AlertSummary = result.Unreviewed == 0 ? "Sin alertas pendientes de revisión" : $"Actividad por revisar · {result.Unreviewed}";
+        HistoryPage = $"Página {query.Offset / PageSize + 1} · {History.Count} registros";
+    }
+
+    [RelayCommand]
+    private Task SearchHistoryAsync() => RunAsync(async () => { historyOffset = 0; await ReloadHistoryAsync(); });
+
+    [RelayCommand]
+    private Task PreviousPageAsync() => RunAsync(async () => { historyOffset = Math.Max(0, historyOffset - PageSize); await ReloadHistoryAsync(); });
+
+    [RelayCommand]
+    private Task NextPageAsync() => RunAsync(async () =>
+    {
+        if (History.Count < PageSize) return;
+        historyOffset += PageSize;
+        await ReloadHistoryAsync();
+        if (History.Count == 0) { historyOffset -= PageSize; await ReloadHistoryAsync(); }
+    });
+
+    [RelayCommand]
+    private Task ReviewAlertAsync() => RunAsync(async () =>
+    {
+        if (SelectedEvent is not { } entry) { Feedback = "Selecciona un registro."; return; }
+        await Task.Run(() => store.MarkReviewed(entry.Id), lifetime.Token);
+        await ReloadHistoryAsync();
+    });
+
+    [RelayCommand]
+    private Task DeleteHistoryAsync() => RunAsync(async () =>
+    {
+        if (MessageBox.Show("¿Eliminar todos los registros del historial local?", "Eliminar historial",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        await Task.Run(store.ClearHistory, lifetime.Token);
+        historyOffset = 0;
+        AlertSummary = "Esperando la primera muestra.";
+        await ReloadHistoryAsync();
+    });
+
+    [RelayCommand]
+    private Task ExportHistoryAsync() => RunAsync(async () =>
+    {
+        var dialog = new SaveFileDialog { Filter = "Archivo JSON (*.json)|*.json|CSV (*.csv)|*.csv", FileName = "Guardian-historial" };
+        if (dialog.ShowDialog() != true) return;
+        EnsureLocalPath(dialog.FileName);
+        var query = CurrentQuery(50_000);
+        await Task.Run(async () =>
+        {
+            var entries = store.Query(query);
+            if (dialog.FilterIndex == 1)
+            {
+                await using var output = File.Create(dialog.FileName);
+                await JsonSerializer.SerializeAsync(output, entries, cancellationToken: lifetime.Token);
+            }
+            else
+            {
+                await using var writer = new StreamWriter(dialog.FileName);
+                await writer.WriteLineAsync("fecha_utc,fuente,aplicacion,titulo,gravedad,evidencia,revisado");
+                foreach (var entry in entries)
+                {
+                    lifetime.Token.ThrowIfCancellationRequested();
+                    await writer.WriteLineAsync(string.Join(",", Csv(entry.ObservedUtc.ToString("O")), Csv(entry.Source),
+                        Csv(entry.Application), Csv(entry.Title), Csv(entry.Severity.ToString()), Csv(entry.Evidence), Csv(entry.Reviewed.ToString())));
+                }
+            }
+        }, lifetime.Token);
+        Feedback = "Historial exportado.";
+    });
+
+    private static string Csv(string value)
+    {
+        // Spreadsheet programs can evaluate cell contents as formulas.
+        if (value.Length > 0 && (char.IsWhiteSpace(value[0]) || "=+-@".Contains(value[0]))) value = "'" + value;
+        return "\"" + value.Replace("\"", "\"\"") + "\"";
+    }
+
+    [RelayCommand]
+    private Task ReadRemoteAsync() => RunAsync(async () =>
+    {
+        var result = await Task.Run(() => eventSources.ReadRemote(lifetime.Token), lifetime.Token);
+        RemoteEvents = result.Data;
+        RemoteStatus = Present("Registro de seguridad", result) + (result.State == SensorState.Available ? ". " + result.Detail : "");
+    });
+
+    [RelayCommand]
+    private Task ReadDefenderAsync() => RunAsync(async () =>
+    {
+        var result = await Task.Run(() => eventSources.ReadDefender(lifetime.Token), lifetime.Token);
+        DefenderEvents = result.Data;
+        DefenderStatus = Present("Registro de Defender", result) + (result.State == SensorState.Available ? ". " + result.Detail : "");
+    });
+
+    [RelayCommand]
+    private Task ReadStartupAsync() => RunAsync(async () =>
+    {
+        var result = await Task.Run(inventory.ReadStartup, lifetime.Token);
+        StartupItems = result.Data;
+        StartupStatus = Present("Inicio automático", result);
+    });
+
+    [RelayCommand]
+    private Task ReadFirewallAsync() => RunAsync(LoadFirewallAsync);
+
+    private async Task LoadFirewallAsync()
+    {
+        var result = await Task.Run(inventory.ReadFirewall, lifetime.Token);
+        FirewallProfiles = result.Data;
+        FirewallSummary = FirewallProfiles.Count > 0
+            ? string.Join(" · ", FirewallProfiles.Select(profile => $"{profile.Name}: {(profile.Enabled ? "activo" : "desactivado")}"))
+            : Present("Firewall", result);
+    }
+
+    [RelayCommand]
+    private Task ReadAntivirusAsync() => RunAsync(LoadAntivirusAsync);
+
+    private async Task LoadAntivirusAsync()
+    {
+        var result = await Task.Run(AntivirusHealth.Read, lifetime.Token);
+        AntivirusSummary = result.State == SensorState.Unavailable ? $"{result.Data}. {result.Detail}" : result.Data;
+    }
+
+    [RelayCommand]
+    private void OpenPrivacy(string device)
+    {
+        try { PrivacySettings.Open(device); }
+        catch (Exception error) { Feedback = DescribeError(error); }
+    }
+
+    [RelayCommand]
+    private void OpenWindowsSecurity()
+    {
+        try { using var process = Process.Start(new ProcessStartInfo("windowsdefender:") { UseShellExecute = true }); }
+        catch (Exception error) { Feedback = DescribeError(error); }
+    }
+
+    [RelayCommand]
+    private Task SaveSettingsAsync() => RunAsync(async () =>
+    {
+        if (!int.TryParse(Interval, out int seconds) || seconds is < 2 or > 60 ||
+            !int.TryParse(Retention, out int days) || days is < 1 or > 365 ||
+            !int.TryParse(EventLimit, out int entries) || entries is < 100 or > 50_000 ||
+            !int.TryParse(FileThreshold, out int limit) || limit is < 10 or > 256)
+        {
+            Feedback = "Usa intervalos de 2–60 s, retención de 1–365 días, límites de 100–50 000 registros y un umbral de 10–256 rutas.";
+            return;
+        }
+
+        var updated = new GuardianSettings(LightTheme, ReduceMotion, seconds, days, entries, IsMonitoring, limit, KeepFileNames, SystemBackdrop);
+        await Task.Run(() => store.SaveSettings(updated), lifetime.Token);
+        settings = updated;
+        Feedback = "Configuración guardada.";
+        await ReloadHistoryAsync();
+    });
+
+    [RelayCommand]
+    private void ApplyProfile(string seconds) => Interval = seconds;
+
+    [RelayCommand]
+    private void JumpToHistory() => OpenHistory();
+
+    public void OpenHistory() => ViewHistory?.Invoke();
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        Feedback = "";
+        try { await action(); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception error) { Feedback = DescribeError(error); Debug.WriteLine(error); }
+    }
+
+    private static string DescribeError(Exception error) => error switch
+    {
+        UnauthorizedAccessException => "Windows denegó el acceso.",
+        System.Runtime.InteropServices.COMException { HResult: unchecked((int)0x80070005) }
+            => "Windows denegó el cambio. El firewall exige permisos administrativos o está administrado por una política.",
+        InvalidDataException => error.Message,
+        IOException => "Hubo un error al acceder al archivo o dispositivo.",
+        ArgumentException or InvalidOperationException => error.Message,
+        Win32Exception win32 => $"Windows devolvió el código {win32.NativeErrorCode}.",
+        _ => $"La operación falló ({error.GetType().Name})."
+    };
+
+    private static void EnsureLocalPath(string path)
+    {
+        string? root = Path.GetPathRoot(path);
+        if (!Path.IsPathFullyQualified(path) || root is null || root.Length != 3 || root[1] != ':' ||
+            new DriveInfo(root).DriveType is not (DriveType.Fixed or DriveType.Removable))
+            throw new ArgumentException("Selecciona una ruta de una unidad local.");
+    }
+
+    public async Task ShutdownAsync()
+    {
+        if (ChangeAppRuleCommand.ExecutionTask is { } firewallChange) await firewallChange;
+        lifetime.Cancel();
+        await StopSamplingAsync();
+        if (ScanYaraCommand.ExecutionTask is { } scan) await scan;
+    }
+
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        lifetime.Cancel();
+        sampling?.Cancel();
+        sampling?.Dispose();
+        lifetime.Dispose();
+    }
+}

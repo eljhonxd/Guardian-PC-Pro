@@ -1,0 +1,75 @@
+using Guardian.Core;
+using Guardian.Storage;
+using Guardian.ThreatDetection;
+
+namespace Guardian.Infrastructure;
+
+public sealed record Snapshot(DateTimeOffset Time, SensorResult<IReadOnlyList<ProcessObservation>> Processes,
+    SensorResult<IReadOnlyList<ConnectionObservation>> Network, SensorResult<ResourceObservation> Resources,
+    IReadOnlyList<ApplicationActivity> Watched, IReadOnlyList<SecurityEvent> NewAlerts);
+
+public sealed record ApplicationActivity(string Name, string Executable, double Threshold,
+    double? CpuPercent, double? MemoryMiB, double PeakMiB, string RemoteEndpoints,
+    string ProcessIds = "", string ChildProcessIds = "");
+
+public sealed class MonitoringSession(IProcessSensor processes, INetworkSensor network, IResourceSensor resources,
+    LocalStore store, SustainedCpuRule detector)
+{
+    private DateTimeOffset? lastMaintenance;
+
+    public Snapshot Collect(GuardianSettings settings, CancellationToken token)
+    {
+        var time = DateTimeOffset.UtcNow;
+        var process = processes.Read(token);
+        var connections = network.Read(token);
+        var resource = resources.Read(token);
+        var names = process.Data.Where(item => item.StartedUtc.HasValue).ToDictionary(item => (item.Pid, item.StartedUtc), item => item.Name);
+        connections = connections with
+        {
+            Data = connections.Data.Select(item => item with { Application = names.GetValueOrDefault((item.Pid, item.OwnerStartedUtc)) }).ToArray()
+        };
+
+        var watched = store.GetWatched();
+        var alerts = detector.Evaluate(time, settings.IntervalSeconds, watched, process.Data);
+        var byPath = process.Data.ToLookup(item => item.Executable, StringComparer.OrdinalIgnoreCase);
+        var byOwner = connections.Data.Where(item => item.OwnerStartedUtc.HasValue)
+            .ToLookup(item => (item.Pid, item.OwnerStartedUtc));
+        var activities = new List<ApplicationActivity>(watched.Count);
+        var children = process.Data.ToLookup(item => item.ParentPid);
+        var newPeaks = new List<(string Path, long Peak)>();
+        foreach (var app in watched)
+        {
+            token.ThrowIfCancellationRequested();
+            var instances = byPath[app.Executable].ToArray();
+            long? memory = instances.Length > 0 && instances.All(item => item.MemoryBytes.HasValue)
+                ? instances.Sum(item => item.MemoryBytes) : null;
+            double? cpu = instances.Length > 0 && instances.All(item => item.CpuPercent.HasValue)
+                ? instances.Sum(item => item.CpuPercent) : null;
+            long peak = Math.Max(app.PeakMemory, memory ?? 0);
+            if (peak > app.PeakMemory) newPeaks.Add((app.Executable, peak));
+            var endpoints = instances.SelectMany(instance => byOwner[(instance.Pid, instance.StartedUtc)])
+                .Select(item => item.RemoteEndpoint).OfType<string>().Distinct().Take(20);
+            activities.Add(new(Path.GetFileName(app.Executable), app.Executable, app.CpuThreshold, cpu,
+                memory / 1048576d, peak / 1048576d, string.Join(", ", endpoints),
+                string.Join(", ", instances.Select(item => item.Pid)),
+                string.Join(", ", instances.Where(item => item.StartedUtc.HasValue).SelectMany(parent =>
+                    children[parent.Pid].Where(child => child.StartedUtc >= parent.StartedUtc)).Select(child => child.Pid).Take(20))));
+        }
+
+        token.ThrowIfCancellationRequested();
+        if (newPeaks.Count > 0) store.UpdatePeaks(newPeaks);
+        if (alerts.Count > 0 || lastMaintenance is null || time - lastMaintenance >= TimeSpan.FromHours(1))
+        {
+            store.Record(alerts, time);
+            lastMaintenance = time;
+        }
+        return new(time, process, connections, resource, activities, alerts);
+    }
+
+    public void Reset()
+    {
+        processes.Reset();
+        resources.Reset();
+        detector.Reset();
+    }
+}

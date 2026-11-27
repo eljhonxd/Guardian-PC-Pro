@@ -1,0 +1,18 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="BackgroundBrush" Color="#EEF3FA"/>
+    <SolidColorBrush x:Key="PanelBrush" Color="#F2FAFCFF"/>
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#E3ECF7"/>
+    <SolidColorBrush x:Key="StrokeBrush" Color="#B7C7DA"/>
+    <SolidColorBrush x:Key="TextBrush" Color="#101D30"/>
+    <SolidColorBrush x:Key="MutedBrush" Color="#455C76"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#065E80"/>
+    <SolidColorBrush x:Key="BlueBrush" Color="#175DA7"/>
+    <SolidColorBrush x:Key="GreenBrush" Color="#146450"/>
+    <SolidColorBrush x:Key="AlertBrush" Color="#8A4D00"/>
+    <SolidColorBrush x:Key="SelectionBrush" Color="#D0E4FF"/>
+    <LinearGradientBrush x:Key="HeroBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#D5E6F9" Offset="0"/>
+        <GradientStop Color="#FAFCFF" Offset="1"/>
+    </LinearGradientBrush>
+</ResourceDictionary>

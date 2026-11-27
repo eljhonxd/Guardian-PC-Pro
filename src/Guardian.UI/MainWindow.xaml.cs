@@ -1,0 +1,136 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media.Animation;
+using Forms = System.Windows.Forms;
+
+namespace Guardian.UI;
+
+public partial class MainWindow : Window
+{
+    private readonly MainViewModel model;
+    private readonly Forms.NotifyIcon tray;
+    private readonly System.Drawing.Icon icon;
+    private bool finishing;
+    private bool allowClose;
+
+    public MainWindow(MainViewModel model)
+    {
+        this.model = model;
+        DataContext = model;
+        InitializeComponent();
+
+        using var resource = Application.GetResourceStream(new Uri("Assets/Guardian.ico", UriKind.Relative)).Stream;
+        using var original = new System.Drawing.Icon(resource, 32, 32);
+        icon = (System.Drawing.Icon)original.Clone();
+        var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add("Abrir Guardian PC Pro", null, (_, _) => Dispatcher.Invoke(ShowFromTray));
+        menu.Items.Add("Consultar alertas", null, (_, _) => Dispatcher.Invoke(ShowHistory));
+        menu.Items.Add("Pausar / reanudar", null, (_, _) => Dispatcher.Invoke(() =>
+        {
+            if (model.ToggleMonitoringCommand.CanExecute(null)) model.ToggleMonitoringCommand.Execute(null);
+        }));
+        menu.Items.Add("Configuración", null, (_, _) => Dispatcher.Invoke(ShowSettings));
+        menu.Items.Add("Salir completamente", null, (_, _) => Dispatcher.Invoke(Close));
+        tray = new Forms.NotifyIcon { Text = "Guardian PC Pro", Icon = icon, ContextMenuStrip = menu, Visible = true };
+        tray.DoubleClick += (_, _) => Dispatcher.Invoke(ShowFromTray);
+        tray.BalloonTipClicked += (_, _) => Dispatcher.Invoke(ShowHistory);
+
+        model.ThemeChanged += SetTheme;
+        model.BackdropChanged += ApplyBackdrop;
+        SourceInitialized += (_, _) => ApplyBackdrop();
+        IsVisibleChanged += (_, _) => UpdatePresentation();
+        StateChanged += (_, _) => UpdatePresentation();
+        model.ShowAlert += OnAlert;
+        model.ViewHistory += ShowHistory;
+        Loaded += Start;
+        Closing += Shutdown;
+    }
+
+    private async void Start(object sender, RoutedEventArgs e)
+    {
+        Loaded -= Start;
+        await model.InitializeAsync();
+    }
+
+    private void SetTheme(bool light)
+    {
+        var dictionaries = Application.Current.Resources.MergedDictionaries;
+        dictionaries[0] = new ResourceDictionary
+        {
+            Source = new Uri(light ? "Themes/Light.xaml" : "Themes/Dark.xaml", UriKind.Relative)
+        };
+        ApplyBackdrop();
+    }
+
+    private void ApplyBackdrop() => WindowBackdrop.Apply(this, model.LightTheme, model.SystemBackdrop);
+
+    private void UpdatePresentation() => model.SetPresentationActive(IsVisible && WindowState != WindowState.Minimized);
+
+    private void SwitchSection(object sender, SelectionChangedEventArgs e)
+    {
+        if (!ReferenceEquals(e.Source, Navigation) || model.ReduceMotion || !IsVisible ||
+            WindowState == WindowState.Minimized || Navigation.SelectedContent is not UIElement content) return;
+        content.BeginAnimation(OpacityProperty, new DoubleAnimation(0.8, 1, TimeSpan.FromMilliseconds(140))
+        {
+            FillBehavior = FillBehavior.Stop
+        });
+    }
+
+    private void HideToTray(object sender, RoutedEventArgs e) => Hide();
+
+    private void ShowFromTray()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    private void ShowHistory()
+    {
+        ShowFromTray();
+        HistoryTab.IsSelected = true;
+    }
+
+    private void ShowSettings()
+    {
+        ShowFromTray();
+        SettingsTab.IsSelected = true;
+    }
+
+    private void OnAlert(Guardian.Core.SecurityEvent entry)
+    {
+        tray.BalloonTipTitle = entry.Title;
+        // Keep private paths and account names inside the application.
+        tray.BalloonTipText = "Abre Guardian PC Pro para consultar la evidencia.";
+        tray.BalloonTipIcon = Forms.ToolTipIcon.Warning;
+        tray.ShowBalloonTip(4000);
+    }
+
+    private async void Shutdown(object? sender, CancelEventArgs e)
+    {
+        if (allowClose) return;
+        e.Cancel = true;
+        if (finishing) return;
+        finishing = true;
+        IsEnabled = false;
+        try
+        {
+            await model.ShutdownAsync();
+        }
+        finally
+        {
+            model.ThemeChanged -= SetTheme;
+            model.BackdropChanged -= ApplyBackdrop;
+            model.ShowAlert -= OnAlert;
+            model.ViewHistory -= ShowHistory;
+            tray.Visible = false;
+            tray.ContextMenuStrip?.Dispose();
+            tray.Dispose();
+            icon.Dispose();
+            allowClose = true;
+            // Closing can complete synchronously when monitoring is paused.
+            _ = Dispatcher.BeginInvoke(Close);
+        }
+    }
+}

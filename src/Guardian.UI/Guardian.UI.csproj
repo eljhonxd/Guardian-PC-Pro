@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>Assets/Guardian.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>GuardianPCPro</AssemblyName>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <RuntimeFrameworkVersion>10.0.15</RuntimeFrameworkVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets/Guardian.ico" />
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <ProjectReference Include="../Guardian.Core/Guardian.Core.csproj" />
+    <ProjectReference Include="../Guardian.Windows/Guardian.Windows.csproj" />
+    <ProjectReference Include="../Guardian.Processes/Guardian.Processes.csproj" />
+    <ProjectReference Include="../Guardian.Network/Guardian.Network.csproj" />
+    <ProjectReference Include="../Guardian.FileMonitor/Guardian.FileMonitor.csproj" />
+    <ProjectReference Include="../Guardian.RemoteAccess/Guardian.RemoteAccess.csproj" />
+    <ProjectReference Include="../Guardian.Privacy/Guardian.Privacy.csproj" />
+    <ProjectReference Include="../Guardian.Infrastructure/Guardian.Infrastructure.csproj" />
+    <ProjectReference Include="../Guardian.Storage/Guardian.Storage.csproj" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
+  </ItemGroup>
+</Project>

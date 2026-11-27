@@ -1,0 +1,481 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="clr-namespace:Guardian.UI" x:Class="Guardian.UI.MainWindow" Title="Guardian PC Pro" Icon="Assets/Guardian.ico" Width="1320" Height="830" MinWidth="790" MinHeight="480" WindowStartupLocation="CenterScreen" UseLayoutRounding="True" SnapsToDevicePixels="True" FontFamily="Segoe UI" FontSize="13" Foreground="{DynamicResource TextBrush}" Background="{DynamicResource BackgroundBrush}">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,0,0,1" Background="{DynamicResource PanelBrush}" Padding="13,11">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Status}" Foreground="{DynamicResource GreenBrush}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                    <Button Content="{Binding MonitorAction}" Command="{Binding ToggleMonitoringCommand}"/>
+                    <Button Content="Minimizar a bandeja" Click="HideToTray"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <Button Content="☰" Command="{Binding ToggleMenuCommand}" ToolTip="Expandir o contraer la navegación" AutomationProperties.Name="Alternar navegación"/>
+                    <Image Source="Assets/Guardian.ico" Height="27" Width="27" Margin="6,0,9,0"/>
+                    <TextBlock Text="Guardian PC Pro" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,1,0,0" Background="{DynamicResource PanelBrush}" Padding="13,8">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Foreground="{DynamicResource MutedBrush}" Text="{Binding LastSample, StringFormat=Última muestra {0}}" Margin="20,0,0,0"/>
+                <TextBlock Text="{Binding Feedback}" TextWrapping="Wrap" Foreground="{DynamicResource AlertBrush}"/>
+            </DockPanel>
+        </Border>
+        <TabControl x:Name="Navigation" TabStripPlacement="Left" SelectionChanged="SwitchSection">
+            <TabItem Header="Panel principal" ToolTip="Panel principal" Tag="">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,16">
+                            <Border Background="{DynamicResource HeroBrush}" CornerRadius="16" Padding="23" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1">
+                                <StackPanel>
+                                    <TextBlock Foreground="{DynamicResource AccentBrush}" Text="Monitorización local" FontWeight="SemiBold"/>
+                                    <TextBlock FontSize="34" FontWeight="SemiBold" Margin="0,4,0,7" Text="{Binding AlertSummary}" TextWrapping="Wrap"/>
+                                    <TextBlock Foreground="{DynamicResource MutedBrush}" Text="{Binding SensorSummary}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                        <UniformGrid Columns="3">
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Procesos visibles" Foreground="{DynamicResource MutedBrush}"/>
+                                    <TextBlock Text="{Binding ProcessCount}" Style="{StaticResource Metric}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Entradas de red" Foreground="{DynamicResource MutedBrush}"/>
+                                    <TextBlock Text="{Binding ConnectionCount}" Style="{StaticResource Metric}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Actividad de red" Foreground="{DynamicResource MutedBrush}"/>
+                                    <TextBlock Text="{Binding Network}" Style="{StaticResource Metric}"/>
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+                        <UniformGrid Columns="2">
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Actividad de CPU · 0–100 %" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                    <ui:TrendChart Height="105" AutomationProperties.Name="Actividad de CPU · 0–100 %" Values="{Binding CpuTrend}" LineBrush="{DynamicResource AccentBrush}" GridBrush="{DynamicResource StrokeBrush}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Uso de memoria · 0–100 %" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                    <ui:TrendChart Height="105" AutomationProperties.Name="Uso de memoria · 0–100 %" Values="{Binding MemoryTrend}" LineBrush="{DynamicResource GreenBrush}" GridBrush="{DynamicResource StrokeBrush}"/>
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock FontSize="16" FontWeight="SemiBold" Text="Firewall de Windows"/>
+                                <TextBlock Text="{Binding FirewallSummary}" Margin="0,5,0,0" Foreground="{DynamicResource MutedBrush}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock FontSize="16" FontWeight="SemiBold" Text="Estado del antivirus"/>
+                                <TextBlock Text="{Binding AntivirusSummary}" Margin="0,5,0,0" Foreground="{DynamicResource MutedBrush}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock FontSize="16" FontWeight="SemiBold" Text="Actividad reciente" Margin="0,0,0,6"/>
+                                <ItemsControl ItemsSource="{Binding RecentHistory}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Title}" TextWrapping="Wrap" Margin="0,2"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Procesos" ToolTip="Procesos" Tag="">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="Procesos" Style="{StaticResource Title}"/>
+                        <TextBlock Style="{StaticResource Muted}" Text="Los campos protegidos aparecen como —. La CPU representa el porcentaje del equipo; la memoria indica conjunto de trabajo."/>
+                        <WrapPanel Margin="0,0,0,10">
+                            <TextBox Width="290" Margin="0,0,8,0" AutomationProperties.Name="Buscar por nombre, PID o ruta" ToolTip="Buscar por nombre, PID o ruta" Text="{Binding ProcessFilter, UpdateSourceTrigger=PropertyChanged}"/>
+                            <Button Content="Propiedades y SHA-256" Command="{Binding InspectProcessCommand}"/>
+                            <Button Content="Abrir ubicación" Command="{Binding OpenLocationCommand}"/>
+                            <Button Content="Vigilar proceso" Command="{Binding WatchProcessCommand}"/>
+                        </WrapPanel>
+                        <TextBlock Style="{StaticResource Muted}" Text="{Binding ProcessDetails}"/>
+                    </StackPanel>
+                    <ui:SnapshotGrid Style="{StaticResource {x:Type DataGrid}}" ItemsSource="{Binding ProcessRows}" SelectedItem="{Binding SelectedProcess, Mode=TwoWay}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Nombre" Binding="{Binding Name, Mode=OneWay, TargetNullValue=—}" Width="155"/>
+                            <DataGridTextColumn Header="PID" Binding="{Binding Pid, Mode=OneWay, TargetNullValue=—}" Width="65"/>
+                            <DataGridTextColumn Header="PID padre" Width="83" Binding="{Binding ParentPid, Mode=OneWay, TargetNullValue=—}"/>
+                            <DataGridTextColumn Header="Inicio" Binding="{Binding StartedUtc.LocalDateTime, Mode=OneWay, StringFormat={}{0:g}, TargetNullValue=—}" Width="142"/>
+                            <DataGridTextColumn Header="CPU %" Binding="{Binding CpuPercent, Mode=OneWay, StringFormat={}{0:N1}, TargetNullValue=—}" Width="73"/>
+                            <DataGridTextColumn Header="RAM MiB" SortMemberPath="MemoryBytes" Binding="{Binding MemoryMiB, Mode=OneWay, TargetNullValue=—}" Width="90"/>
+                            <DataGridTextColumn Header="Ruta" Binding="{Binding Executable, Mode=OneWay, TargetNullValue=—}" Width="*"/>
+                        </DataGrid.Columns>
+                    </ui:SnapshotGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Conexiones de red" ToolTip="Conexiones de red" Tag="">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="Conexiones de red" Style="{StaticResource Title}"/>
+                        <TextBlock Style="{StaticResource Muted}" Text="Instantáneas TCP y UDP de Windows. El nombre se asocia por PID y puede faltar. UDP muestra el extremo local."/>
+                        <WrapPanel Margin="0,0,0,10">
+                            <TextBox Width="290" Margin="0,0,8,0" AutomationProperties.Name="Buscar por aplicación, IP o puerto" ToolTip="Buscar por aplicación, IP o puerto" Text="{Binding NetworkFilter, UpdateSourceTrigger=PropertyChanged}"/>
+                        </WrapPanel>
+                    </StackPanel>
+                    <ui:SnapshotGrid Style="{StaticResource {x:Type DataGrid}}" ItemsSource="{Binding ConnectionRows}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Aplicación" Binding="{Binding Application, Mode=OneWay, TargetNullValue=—}" Width="132"/>
+                            <DataGridTextColumn Header="PID" Binding="{Binding Pid, Mode=OneWay, TargetNullValue=—}" Width="65"/>
+                            <DataGridTextColumn Header="Protocolo" Binding="{Binding Protocol, Mode=OneWay, TargetNullValue=—}" Width="80"/>
+                            <DataGridTextColumn Header="Extremo local" Binding="{Binding LocalEndpoint, Mode=OneWay, TargetNullValue=—}" Width="165"/>
+                            <DataGridTextColumn Header="Extremo remoto" Binding="{Binding RemoteEndpoint, Mode=OneWay, TargetNullValue=—}" Width="*"/>
+                            <DataGridTextColumn Header="Estado TCP" Binding="{Binding State, Mode=OneWay, TargetNullValue=—}" Width="130"/>
+                        </DataGrid.Columns>
+                    </ui:SnapshotGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Monitor de archivos" ToolTip="Monitor de archivos" Tag="">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="Monitor de archivos" Style="{StaticResource Title}"/>
+                        <TextBlock Style="{StaticResource Muted}" Text="Los cambios provienen de FileSystemWatcher. Security 4663 permite consultar ReadData/ListDirectory si Windows ya audita la carpeta."/>
+                        <WrapPanel Margin="0,0,0,10">
+                            <Button Content="Seleccionar carpeta" Command="{Binding AddFolderCommand}"/>
+                            <Button Content="Dejar de vigilar" Command="{Binding RemoveFolderCommand}"/>
+                            <Button Content="Abrir historial" Command="{Binding JumpToHistoryCommand}"/>
+                            <Button Content="Consultar auditoría" Command="{Binding ReadAuditCommand}"/>
+                        </WrapPanel>
+                        <TextBlock Style="{StaticResource Muted}" Text="{Binding FolderStatus}"/>
+                        <ListBox ItemsSource="{Binding MonitoredFolders}" SelectedItem="{Binding SelectedFolder}" MaxHeight="96"
+                                 Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource StrokeBrush}"/>
+                        <TextBlock Style="{StaticResource Muted}" Text="{Binding AuditStatus}" Margin="0,10,0,8"/>
+                    </StackPanel>
+                    <DataGrid ItemsSource="{Binding FileReads}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Fecha" Binding="{Binding ObservedUtc.LocalDateTime, Mode=OneWay, StringFormat={}{0:g}}" Width="135"/>
+                            <DataGridTextColumn Header="Ruta relativa" Binding="{Binding RelativePath, Mode=OneWay}" Width="*"/>
+                            <DataGridTextColumn Header="PID" Binding="{Binding Pid, Mode=OneWay, TargetNullValue=—}" Width="65"/>
+                            <DataGridTextColumn Header="Imagen según 4663" Binding="{Binding ImagePath, Mode=OneWay, TargetNullValue=—}" Width="190"/>
+                            <DataGridTextColumn Header="Conexiones de muestra cercana" Binding="{Binding ConcurrentEndpoints, Mode=OneWay, TargetNullValue=—}" Width="185"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Detección de amenazas" ToolTip="Detección de amenazas" Tag="">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="Detección de amenazas" Style="{StaticResource Title}"/>
+                        <TextBlock Style="{StaticResource Muted}" Text="Las detecciones que aparecen aquí proceden del registro de Microsoft Defender. Abre Seguridad de Windows para comprobar el estado actual o solicitar un análisis."/>
+                        <WrapPanel Margin="0,0,0,10">
+                            <Button Content="Consultar registro" Command="{Binding ReadDefenderCommand}"/>
+                            <Button Content="Actualizar estado antivirus" Command="{Binding ReadAntivirusCommand}"/>
+                            <Button Content="Abrir Seguridad de Windows" Command="{Binding OpenWindowsSecurityCommand}"/>
+                        </WrapPanel>
+                        <TextBlock Style="{StaticResource Muted}" Text="{Binding DefenderStatus}"/>
+                        <Expander Header="Análisis YARA local opcional" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,8">
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <WrapPanel Margin="0,0,0,6">
+                                        <Button Content="Elegir motor" Command="{Binding ChooseYaraEngineCommand}"/>
+                                        <Button Content="Elegir reglas" Command="{Binding ChooseYaraRulesCommand}"/>
+                                        <Button Content="Elegir archivo y analizar" Command="{Binding ScanYaraCommand}"/>
+                                    </WrapPanel>
+                                    <TextBlock Text="{Binding YaraEngine}" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{Binding YaraRules}" TextTrimming="CharacterEllipsis"/>
+                                    <TextBox Text="{Binding YaraHash, UpdateSourceTrigger=PropertyChanged}" MaxLength="64" Margin="0,6"
+                                             AutomationProperties.Name="SHA-256 del motor YARA" ToolTip="SHA-256 del motor YARA obtenido de una fuente confiable"/>
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="80">
+                                        <TextBlock Text="{Binding YaraResult}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
+                                    </ScrollViewer>
+                                </StackPanel>
+                            </Border>
+                        </Expander>
+                    </StackPanel>
+                    <DataGrid ItemsSource="{Binding DefenderEvents}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Fecha" Binding="{Binding ObservedUtc.LocalDateTime, Mode=OneWay, StringFormat={}{0:g}, TargetNullValue=—}" Width="142"/>
+                            <DataGridTextColumn Header="Actividad" Binding="{Binding Title, Mode=OneWay, TargetNullValue=—}" Width="190"/>
+                            <DataGridTextColumn Header="Aplicación o cuenta" Binding="{Binding Application, Mode=OneWay, TargetNullValue=—}" Width="154"/>
+                            <DataGridTextColumn Header="Fuente" Binding="{Binding Source, Mode=OneWay, TargetNullValue=—}" Width="145"/>
+                            <DataGridTextColumn Header="Evidencia" Binding="{Binding Evidence, Mode=OneWay, TargetNullValue=—}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Accesos remotos" ToolTip="Accesos remotos" Tag="">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="Accesos remotos" Style="{StaticResource Title}"/>
+                        <TextBlock Style="{StaticResource Muted}" Text="Eventos de inicio de sesión de tipo 10. La consulta depende de los permisos y de la auditoría de Windows. Una dirección IP es un dato de origen de la sesión."/>
+                        <WrapPanel Margin="0,0,0,10">
+                            <Button Content="Consultar eventos" Command="{Binding ReadRemoteCommand}"/>
+                            <Button Content="Actualizar sesiones activas" Command="{Binding ReadSessionsCommand}"/>
+                        </WrapPanel>
+                        <TextBlock Style="{StaticResource Muted}" Text="{Binding RemoteStatus}"/>
+                        <TextBlock Style="{StaticResource Muted}" Text="{Binding SessionStatus}"/>
+                        <DataGrid ItemsSource="{Binding ActiveRemoteSessions}" MaxHeight="115" Margin="0,0,0,8">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="ID de sesión activa" Binding="{Binding Id, Mode=OneWay}" Width="140"/>
+                                <DataGridTextColumn Header="Estación RDP" Binding="{Binding Station, Mode=OneWay}" Width="*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                    <DataGrid ItemsSource="{Binding RemoteEvents}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Fecha" Binding="{Binding ObservedUtc.LocalDateTime, Mode=OneWay, StringFormat={}{0:g}, TargetNullValue=—}" Width="142"/>
+                            <DataGridTextColumn Header="Actividad" Binding="{Binding Title, Mode=OneWay, TargetNullValue=—}" Width="190"/>
+                            <DataGridTextColumn Header="Aplicación o cuenta" Binding="{Binding Application, Mode=OneWay, TargetNullValue=—}" Width="154"/>
+                            <DataGridTextColumn Header="Fuente" Binding="{Binding Source, Mode=OneWay, TargetNullValue=—}" Width="145"/>
+                            <DataGridTextColumn Header="Evidencia" Binding="{Binding Evidence, Mode=OneWay, TargetNullValue=—}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Privacidad" ToolTip="Privacidad" Tag="">
+                <StackPanel>
+                    <TextBlock Text="Privacidad" Style="{StaticResource Title}"/>
+                    <TextBlock Style="{StaticResource Muted}" Text="Consulta la política predeterminada de aplicaciones. Las excepciones y la actividad por aplicación se consultan en Configuración de Windows."/>
+                    <WrapPanel Margin="0,0,0,10">
+                        <Button Content="Consultar políticas" Command="{Binding ReadPrivacyCommand}"/>
+                        <Button Content="Configuración de cámara" Command="{Binding OpenPrivacyCommand}" CommandParameter="camera"/>
+                        <Button Content="Configuración de micrófono" Command="{Binding OpenPrivacyCommand}" CommandParameter="microphone"/>
+                    </WrapPanel>
+                    <DataGrid ItemsSource="{Binding PrivacyPolicies}" MaxHeight="160">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Dispositivo" Binding="{Binding Device, Mode=OneWay}" Width="140"/>
+                            <DataGridTextColumn Header="Política predeterminada" Binding="{Binding Policy, Mode=OneWay}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
+            </TabItem>
+            <TabItem Header="Inicio automático" ToolTip="Inicio automático" Tag="">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="Inicio automático" Style="{StaticResource Title}"/>
+                        <TextBlock Style="{StaticResource Muted}" Text="Consulta de Run y RunOnce y de las carpetas Inicio. Los servicios, las tareas programadas y otras fuentes quedan fuera de esta vista."/>
+                        <WrapPanel Margin="0,0,0,10">
+                            <Button Content="Consultar entradas" Command="{Binding ReadStartupCommand}"/>
+                        </WrapPanel>
+                        <TextBlock Style="{StaticResource Muted}" Text="{Binding StartupStatus}"/>
+                    </StackPanel>
+                    <DataGrid ItemsSource="{Binding StartupItems}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Nombre" Binding="{Binding Name, Mode=OneWay, TargetNullValue=—}" Width="190"/>
+                            <DataGridTextColumn Header="Comando o acceso directo" Binding="{Binding Command, Mode=OneWay, TargetNullValue=—}" Width="*"/>
+                            <DataGridTextColumn Header="Fuente" Binding="{Binding Source, Mode=OneWay, TargetNullValue=—}" Width="210"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Firewall" ToolTip="Firewall" Tag="">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="Firewall" Style="{StaticResource Title}"/>
+                        <TextBlock Style="{StaticResource Muted}" Text="Guardian administra un bloqueo saliente reversible por ejecutable. Windows aplica las reglas de los perfiles y políticas vigentes."/>
+                        <WrapPanel Margin="0,0,0,10">
+                            <Button Content="Actualizar perfiles" Command="{Binding ReadFirewallCommand}"/>
+                        </WrapPanel>
+                        <TextBlock Style="{StaticResource Muted}" Text="{Binding FirewallSummary}"/>
+                        <TextBox Text="{Binding FirewallExecutable, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8"
+                                 AutomationProperties.Name="Ruta del ejecutable en el firewall"/>
+                        <WrapPanel Margin="0,0,0,10">
+                            <Button Content="Elegir aplicación" Command="{Binding ChooseFirewallExecutableCommand}"/>
+                            <Button Content="Consultar bloqueo" Command="{Binding ReadAppRuleCommand}"/>
+                            <Button Content="Bloquear salida" Command="{Binding ChangeAppRuleCommand}" CommandParameter="add"/>
+                            <Button Content="Revertir bloqueo" Command="{Binding ChangeAppRuleCommand}" CommandParameter="remove"/>
+                        </WrapPanel>
+                        <TextBlock Style="{StaticResource Muted}" Text="{Binding AppRuleStatus}"/>
+                    </StackPanel>
+                    <DataGrid ItemsSource="{Binding FirewallProfiles}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Perfil activo" Binding="{Binding Name, Mode=OneWay, TargetNullValue=—}" Width="*"/>
+                            <DataGridTextColumn Header="Habilitado" Binding="{Binding Enabled, Mode=OneWay, TargetNullValue=—}" Width="140"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Historial" ToolTip="Historial" Tag="" x:Name="HistoryTab">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="Historial" Style="{StaticResource Title}"/>
+                        <WrapPanel Margin="0,0,0,10">
+                            <TextBox Width="290" Margin="0,0,8,0" AutomationProperties.Name="Buscar por aplicación o actividad" ToolTip="Buscar por aplicación o actividad" Text="{Binding HistoryFilter, UpdateSourceTrigger=PropertyChanged}"/>
+                            <ComboBox Width="136" Margin="0,0,8,0" ItemsSource="{Binding Severities}" SelectedItem="{Binding SeverityFilter}" AutomationProperties.Name="Gravedad"/>
+                            <DatePicker Width="132" Margin="0,0,8,0" SelectedDate="{Binding HistoryFrom}" ToolTip="Fecha inicial" AutomationProperties.Name="Fecha inicial"/>
+                            <Button Content="Filtrar" Command="{Binding SearchHistoryCommand}"/>
+                        </WrapPanel>
+                        <WrapPanel Margin="0,0,0,10">
+                            <Button Content="Anterior" Command="{Binding PreviousPageCommand}"/>
+                            <Button Content="Siguiente" Command="{Binding NextPageCommand}"/>
+                            <Button Content="Marcar revisado" Command="{Binding ReviewAlertCommand}"/>
+                            <Button Content="Exportar" Command="{Binding ExportHistoryCommand}"/>
+                            <Button Content="Eliminar historial" Command="{Binding DeleteHistoryCommand}"/>
+                        </WrapPanel>
+                        <TextBlock Style="{StaticResource Muted}" Text="{Binding HistoryPage}"/>
+                    </StackPanel>
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <DataGrid ItemsSource="{Binding History}" SelectedItem="{Binding SelectedEvent, Mode=TwoWay}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Fecha" Binding="{Binding ObservedUtc.LocalDateTime, Mode=OneWay, StringFormat={}{0:g}, TargetNullValue=—}" Width="142"/>
+                                <DataGridTextColumn Header="Actividad" Binding="{Binding Title, Mode=OneWay, TargetNullValue=—}" Width="190"/>
+                                <DataGridTextColumn Header="Aplicación o cuenta" Binding="{Binding Application, Mode=OneWay, TargetNullValue=—}" Width="154"/>
+                                <DataGridTextColumn Header="Fuente" Binding="{Binding Source, Mode=OneWay, TargetNullValue=—}" Width="145"/>
+                                <DataGridTextColumn Header="Evidencia" Binding="{Binding Evidence, Mode=OneWay, TargetNullValue=—}" Width="*"/>
+                                <DataGridTextColumn Header="Revisado" Binding="{Binding Reviewed, Mode=OneWay, TargetNullValue=—}" Width="78"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Grid.Row="1" Margin="0,8,0,0" Text="{Binding SelectedEvent.Evidence}" TextWrapping="Wrap" MaxHeight="110"/>
+                    </Grid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Rendimiento" ToolTip="Rendimiento" Tag="">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="Rendimiento" Style="{StaticResource Title}"/>
+                        <TextBlock Style="{StaticResource Muted}" Text="La CPU y la tasa de red requieren dos muestras. Se muestran hasta 45 muestras por gráfico."/>
+                        <UniformGrid Columns="3">
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Uso de CPU" Foreground="{DynamicResource MutedBrush}"/>
+                                    <TextBlock Text="{Binding Cpu}" Style="{StaticResource Metric}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Uso de memoria" Foreground="{DynamicResource MutedBrush}"/>
+                                    <TextBlock Text="{Binding Memory}" Style="{StaticResource Metric}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Red · envío y recepción" Foreground="{DynamicResource MutedBrush}"/>
+                                    <TextBlock Text="{Binding Network}" Style="{StaticResource Metric}"/>
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+                        <UniformGrid Columns="2">
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="CPU · 0–100 %" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                    <ui:TrendChart Height="105" AutomationProperties.Name="CPU · 0–100 %" Values="{Binding CpuTrend}" LineBrush="{DynamicResource AccentBrush}" GridBrush="{DynamicResource StrokeBrush}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Memoria · 0–100 %" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                    <ui:TrendChart Height="105" AutomationProperties.Name="Memoria · 0–100 %" Values="{Binding MemoryTrend}" LineBrush="{DynamicResource GreenBrush}" GridBrush="{DynamicResource StrokeBrush}"/>
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding NetworkTrendMax, StringFormat='Red · escala 0–{0:N0} KiB/s'}" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                <ui:TrendChart Height="105" Values="{Binding NetworkTrend}" Maximum="{Binding NetworkTrendMax}"
+                                               LineBrush="{DynamicResource AccentBrush}" GridBrush="{DynamicResource StrokeBrush}"
+                                               AutomationProperties.Name="Historial de tráfico de red"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem x:Name="SettingsTab" Header="Configuración" ToolTip="Configuración" Tag="">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="Configuración" Style="{StaticResource Title}"/>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Apariencia" FontSize="19" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                <CheckBox Foreground="{DynamicResource TextBrush}" IsChecked="{Binding LightTheme}" Content="Usar Liquid Glass Light" Margin="0,0,0,8"/>
+                                <CheckBox Foreground="{DynamicResource TextBrush}" IsChecked="{Binding ReduceMotion}" Content="Reducir animaciones"/>
+                                <ComboBox Width="150" HorizontalAlignment="Left" Margin="0,8,0,0" ItemsSource="{Binding BackdropModes}"
+                                          SelectedIndex="{Binding WindowBackdropIndex}" AutomationProperties.Name="Material de ventana"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Monitorización e historial" FontSize="19" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                <WrapPanel Margin="0,0,0,10">
+                                    <Button Content="Ahorro" Command="{Binding ApplyProfileCommand}" CommandParameter="15"/>
+                                    <Button Content="Equilibrado" Command="{Binding ApplyProfileCommand}" CommandParameter="5"/>
+                                    <Button Content="Intensivo" Command="{Binding ApplyProfileCommand}" CommandParameter="2"/>
+                                </WrapPanel>
+                                <DockPanel LastChildFill="False" Margin="0,0,0,8">
+                                    <TextBlock DockPanel.Dock="Left" Width="215" VerticalAlignment="Center" Text="Intervalo de muestreo · segundos"/>
+                                    <TextBox Width="85" AutomationProperties.Name="Intervalo de muestreo · segundos" Text="{Binding Interval, UpdateSourceTrigger=PropertyChanged}"/>
+                                </DockPanel>
+                                <DockPanel LastChildFill="False" Margin="0,0,0,8">
+                                    <TextBlock DockPanel.Dock="Left" Width="215" VerticalAlignment="Center" Text="Retención · días"/>
+                                    <TextBox Width="85" AutomationProperties.Name="Retención · días" Text="{Binding Retention, UpdateSourceTrigger=PropertyChanged}"/>
+                                </DockPanel>
+                                <DockPanel LastChildFill="False" Margin="0,0,0,8">
+                                    <TextBlock DockPanel.Dock="Left" Width="215" VerticalAlignment="Center" Text="Límite de registros"/>
+                                    <TextBox Width="85" AutomationProperties.Name="Límite de registros" Text="{Binding EventLimit, UpdateSourceTrigger=PropertyChanged}"/>
+                                </DockPanel>
+                                <DockPanel LastChildFill="False" Margin="0,0,0,8">
+                                    <TextBlock DockPanel.Dock="Left" Width="215" VerticalAlignment="Center" Text="Umbral de rutas por minuto"/>
+                                    <TextBox Width="85" AutomationProperties.Name="Umbral de rutas por minuto" Text="{Binding FileThreshold, UpdateSourceTrigger=PropertyChanged}"/>
+                                </DockPanel>
+                                <CheckBox Foreground="{DynamicResource TextBrush}" IsChecked="{Binding KeepFileNames}"
+                                          Content="Conservar nombres de archivos en el historial" Margin="0,6,0,6"/>
+                                <CheckBox Foreground="{DynamicResource TextBrush}" IsChecked="{Binding AlertsMuted}" Content="Silenciar alertas de bandeja durante esta sesión" Margin="0,6,0,6"/>
+                                <TextBlock Style="{StaticResource Muted}" Text="Al guardar, se conserva también el estado actual de la monitorización para el siguiente inicio."/>
+                                <WrapPanel Margin="0,0,0,10">
+                                    <Button Content="Guardar configuración" Command="{Binding SaveSettingsCommand}"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Aplicaciones vigiladas" ToolTip="Aplicaciones vigiladas" Tag="">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="Aplicaciones vigiladas" Style="{StaticResource Title}"/>
+                        <TextBlock Style="{StaticResource Muted}" Text="El umbral usa la CPU total del equipo. Una alerta requiere al menos 30 segundos de muestras por encima del umbral."/>
+                        <WrapPanel Margin="0,0,0,10">
+                            <TextBox Width="68" Margin="0,0,8,0" AutomationProperties.Name="Umbral de CPU" ToolTip="Umbral de CPU (%)" Text="{Binding CpuThreshold, UpdateSourceTrigger=PropertyChanged}"/>
+                            <Button Content="Añadir ejecutable" Command="{Binding AddWatchCommand}"/>
+                            <Button Content="Cambiar umbral" Command="{Binding SetThresholdCommand}"/>
+                            <Button Content="Quitar selección" Command="{Binding RemoveWatchCommand}"/>
+                        </WrapPanel>
+                        <Expander Header="Detalle de la aplicación seleccionada" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Muted}" Text="{Binding SelectedWatched.ProcessIds, StringFormat='PID de instancias: {0}'}"/>
+                                <TextBlock Style="{StaticResource Muted}" Text="{Binding SelectedWatched.ChildProcessIds, StringFormat='PID padre/hijo observados: {0}'}"/>
+                                <Button HorizontalAlignment="Left" Content="Actualizar auditoría de carpetas" Command="{Binding ReadAuditCommand}"/>
+                                <DataGrid ItemsSource="{Binding SelectedApplicationReads}" MaxHeight="130" Margin="0,8,0,8">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Fecha" Binding="{Binding ObservedUtc.LocalDateTime, Mode=OneWay, StringFormat={}{0:g}}" Width="135"/>
+                                        <DataGridTextColumn Header="Ruta relativa" Binding="{Binding RelativePath, Mode=OneWay}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+                    <ui:SnapshotGrid Style="{StaticResource {x:Type DataGrid}}" ItemsSource="{Binding Watched}" SelectedItem="{Binding SelectedWatched, Mode=TwoWay}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Aplicación" Binding="{Binding Name, Mode=OneWay, TargetNullValue=—}" Width="125"/>
+                            <DataGridTextColumn Header="Umbral %" Binding="{Binding Threshold, Mode=OneWay, StringFormat={}{0:N1}, TargetNullValue=—}" Width="84"/>
+                            <DataGridTextColumn Header="CPU %" Binding="{Binding CpuPercent, Mode=OneWay, StringFormat={}{0:N1}, TargetNullValue=—}" Width="72"/>
+                            <DataGridTextColumn Header="RAM MiB" Binding="{Binding MemoryMiB, Mode=OneWay, StringFormat={}{0:N1}, TargetNullValue=—}" Width="80"/>
+                            <DataGridTextColumn Header="Pico MiB" Binding="{Binding PeakMiB, Mode=OneWay, StringFormat={}{0:N1}, TargetNullValue=—}" Width="80"/>
+                            <DataGridTextColumn Header="Extremos remotos" Binding="{Binding RemoteEndpoints, Mode=OneWay, TargetNullValue=—}" Width="*"/>
+                            <DataGridTextColumn Header="Ruta" Binding="{Binding Executable, Mode=OneWay, TargetNullValue=—}" Width="180"/>
+                        </DataGrid.Columns>
+                    </ui:SnapshotGrid>
+                </DockPanel>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>
