@@ -392,6 +392,7 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
     {
         if (SelectedWatched is not { } selected) { Feedback = "Selecciona una aplicación vigilada."; return; }
         await Task.Run(() => store.RemoveWatched(selected.Executable), lifetime.Token);
+        appHistory.Remove(selected.Executable);
         await LoadWatchedAsync();
         ConfigureLiveSysmon();
         await ConfigureEtwAsync();

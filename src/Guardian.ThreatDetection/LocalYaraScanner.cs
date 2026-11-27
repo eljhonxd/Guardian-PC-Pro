@@ -30,6 +30,8 @@ public static partial class LocalYaraScanner
         if (source.Contains('\0') || ExternalDirectives().IsMatch(source))
             throw new InvalidDataException("Usa reglas de texto sin directivas include o import.");
 
+        if (!Path.IsPathFullyQualified(rules) || !Path.IsPathFullyQualified(target))
+            throw new ArgumentException("YARA requiere rutas absolutas para las reglas y el archivo.");
         using var input = File.OpenRead(target);
         if (input.Length > 64 * 1024 * 1024) throw new InvalidDataException("El archivo seleccionado supera el límite de 64 MiB.");
 
@@ -38,7 +40,7 @@ public static partial class LocalYaraScanner
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
             RedirectStandardError = true, WorkingDirectory = Path.GetDirectoryName(engine)!
         };
-        foreach (var argument in new[] { "-a", "10", "--", rules, target }) options.ArgumentList.Add(argument);
+        foreach (var argument in new[] { "--timeout=10", rules, target }) options.ArgumentList.Add(argument);
         cancellationToken.ThrowIfCancellationRequested();
         using var process = Process.Start(options) ?? throw new InvalidOperationException("No se pudo iniciar YARA.");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
