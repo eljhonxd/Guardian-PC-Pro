@@ -1,6 +1,6 @@
 namespace Guardian.Core;
 
-public enum SensorState { Available, Partial, Unavailable }
+public enum SensorState { Available, Partial, Unavailable, PermissionDenied, Error }
 
 public sealed record SensorResult<T>(T Data, SensorState State, string Source, string? Detail = null);
 
@@ -18,7 +18,11 @@ public sealed record ResourceObservation(double? CpuPercent, double? MemoryPerce
 public enum Severity { Information, Low, Review, High, Confirmed }
 
 public sealed record SecurityEvent(DateTimeOffset ObservedUtc, string Source, string Application,
-    string Title, Severity Severity, string Evidence, long Id = 0, bool Reviewed = false);
+    string Title, Severity Severity, string Evidence, long Id = 0, bool Reviewed = false)
+{
+    public string Classification => AlertExplanation.Classification(Severity);
+    public string SafeAction => AlertExplanation.SafeAction(this);
+}
 
 public sealed record WatchedApplication(string Executable, double CpuThreshold = 35, long PeakMemory = 0);
 
@@ -40,12 +44,13 @@ public interface IResourceSensor
 }
 
 public sealed record TimelineQuery(string Search = "", Severity? Severity = null,
-    DateTimeOffset? FromUtc = null, DateTimeOffset? ToUtc = null, int Offset = 0, int Limit = 100);
+    DateTimeOffset? FromUtc = null, DateTimeOffset? ToUtc = null, int Offset = 0, int Limit = 100,
+    string? ExactApplication = null, bool IncludeEvidence = true);
 
 public sealed record GuardianSettings(bool LightTheme = false, bool ReduceMotion = false, int IntervalSeconds = 5,
     int RetentionDays = 14, int EventLimit = 10_000, bool StartMonitoring = true, int FileChangeThreshold = 40,
     bool KeepFileNames = false, int WindowBackdrop = 2, bool EnableEtw = false, bool EnableSysmon = false,
-    int HistoryMiB = 32, bool OmitApplicationNames = false)
+    int HistoryMiB = 32, bool OmitApplicationNames = false, bool SetupCompleted = false)
 {
     public void Validate()
     {

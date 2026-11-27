@@ -221,7 +221,16 @@
                             </Border>
                         </Expander>
                     </StackPanel>
-                    <DataGrid ItemsSource="{Binding DefenderEvents}">
+                    <Border DockPanel.Dock="Bottom" Style="{StaticResource Card}" Margin="0,8,0,0">
+                        <ScrollViewer MaxHeight="100" VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <TextBlock FontWeight="SemiBold" Text="{Binding SelectedDefenderEvent.Classification, TargetNullValue='Selecciona una detección'}"/>
+                                <TextBlock Text="{Binding SelectedDefenderEvent.Evidence}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                <TextBlock Text="{Binding SelectedDefenderEvent.SafeAction}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                    <DataGrid ItemsSource="{Binding DefenderEvents}" SelectedItem="{Binding SelectedDefenderEvent, Mode=TwoWay}">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Fecha" Binding="{Binding ObservedUtc.LocalDateTime, Mode=OneWay, StringFormat={}{0:g}, TargetNullValue=—}" Width="142"/>
                             <DataGridTextColumn Header="Actividad" Binding="{Binding Title, Mode=OneWay, TargetNullValue=—}" Width="190"/>
@@ -376,7 +385,16 @@
                                 <DataGridTextColumn Header="Revisado" Binding="{Binding Reviewed, Mode=OneWay, TargetNullValue=—}" Width="78"/>
                             </DataGrid.Columns>
                         </DataGrid>
-                        <TextBlock Grid.Row="1" Margin="0,8,0,0" Text="{Binding SelectedEvent.Evidence}" TextWrapping="Wrap" MaxHeight="110"/>
+                        <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,8,0,0">
+                            <ScrollViewer MaxHeight="115" VerticalScrollBarVisibility="Auto">
+                                <StackPanel>
+                                    <TextBlock FontWeight="SemiBold" Text="{Binding SelectedEvent.Classification, TargetNullValue='Selecciona un registro'}"/>
+                                    <TextBlock Text="{Binding SelectedEvent.Title}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                    <TextBlock Text="{Binding SelectedEvent.Evidence}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                    <TextBlock Text="{Binding SelectedEvent.SafeAction}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Border>
                     </Grid>
                 </DockPanel>
             </TabItem>
@@ -436,10 +454,34 @@
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
+            <TabItem Header="Diagnóstico de sensores" ToolTip="Diagnóstico de sensores" Tag="&#xE946;">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="Diagnóstico de sensores" Style="{StaticResource Title}"/>
+                        <TextBlock Style="{StaticResource Muted}" Text="Consulta qué fuentes están en uso y qué limita su cobertura. Los registros bajo demanda se comprueban desde su sección."/>
+                        <Button Content="Actualizar firewall y antivirus" Command="{Binding RefreshDiagnosticsCommand}" HorizontalAlignment="Left" Margin="0,0,0,10"/>
+                    </StackPanel>
+                    <DataGrid ItemsSource="{Binding SensorDiagnostics}" RowHeight="Auto" MinRowHeight="40">
+                        <DataGrid.Resources>
+                            <Style x:Key="DiagnosticText" TargetType="TextBlock">
+                                <Setter Property="TextWrapping" Value="Wrap"/>
+                                <Setter Property="Margin" Value="0,6"/>
+                            </Style>
+                        </DataGrid.Resources>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Sensor" Binding="{Binding Name, Mode=OneWay}" Width="1.15*" ElementStyle="{StaticResource DiagnosticText}"/>
+                            <DataGridTextColumn Header="Estado" Binding="{Binding Status, Mode=OneWay}" Width="1*" ElementStyle="{StaticResource DiagnosticText}"/>
+                            <DataGridTextColumn Header="Detalle" Binding="{Binding Health.Detail, Mode=OneWay}" Width="1.6*" ElementStyle="{StaticResource DiagnosticText}"/>
+                            <DataGridTextColumn Header="Qué observa" Binding="{Binding Purpose, Mode=OneWay}" Width="1.8*" ElementStyle="{StaticResource DiagnosticText}"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
             <TabItem x:Name="SettingsTab" Header="Configuración" ToolTip="Configuración" Tag="">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel>
                         <TextBlock Text="Configuración" Style="{StaticResource Title}"/>
+                        <Button Content="Abrir asistente de configuración" Click="OpenSetup" HorizontalAlignment="Left" Margin="0,0,0,12"/>
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="Apariencia" FontSize="19" FontWeight="SemiBold" Margin="0,0,0,8"/>
@@ -506,6 +548,7 @@
                             <Button Content="Añadir ejecutable" Command="{Binding AddWatchCommand}"/>
                             <Button Content="Cambiar umbral" Command="{Binding SetThresholdCommand}"/>
                             <Button Content="Quitar selección" Command="{Binding RemoveWatchCommand}"/>
+                            <Button Content="Exportar informe local" Command="{Binding ExportApplicationReportCommand}"/>
                         </WrapPanel>
                         <Expander IsExpanded="{Binding AppDetailsExpanded}" Header="Ficha de la aplicación seleccionada" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,8">
                             <TabControl Style="{StaticResource DetailTabs}" Height="198">
@@ -549,9 +592,45 @@
                                     </DockPanel>
                                 </TabItem>
                                 <TabItem Header="Rendimiento" Style="{StaticResource DetailTab}">
-                                    <DockPanel>
-                                        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Muted}" Text="{Binding EtwStatus}"/>
-                                    <DataGrid ItemsSource="{Binding AppPerformance}">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                        <StackPanel>
+                                            <TextBlock Style="{StaticResource Muted}" Text="Hasta 45 muestras por orden de captura. Los huecos indican datos sin medir."/>
+                                            <UniformGrid Columns="2">
+                                                <Border Style="{StaticResource Card}" Padding="8">
+                                                <StackPanel>
+                                                    <TextBlock Text="CPU · 0–100 %" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                                    <ui:TrendChart Height="53" Values="{Binding SelectedTrends.Cpu}"
+                                                        LineBrush="{DynamicResource AccentBrush}" GridBrush="{DynamicResource StrokeBrush}"
+                                                        AutomationProperties.Name="CPU · 0–100 %"/>
+                                                </StackPanel>
+                                            </Border>
+                                                <Border Style="{StaticResource Card}" Padding="8">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding SelectedTrends.MemoryMax, StringFormat='RAM · 0–{0:N0} MiB'}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                                    <ui:TrendChart Height="53" Values="{Binding SelectedTrends.Memory}" Maximum="{Binding SelectedTrends.MemoryMax}"
+                                                        LineBrush="{DynamicResource AccentBrush}" GridBrush="{DynamicResource StrokeBrush}"
+                                                        AutomationProperties.Name="RAM · MiB, escala automática"/>
+                                                </StackPanel>
+                                            </Border>
+                                                <Border Style="{StaticResource Card}" Padding="8">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding SelectedTrends.TrafficMax, StringFormat='Red · 0–{0:N0} KiB por intervalo ETW'}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                                    <ui:TrendChart Height="53" Values="{Binding SelectedTrends.Traffic}" Maximum="{Binding SelectedTrends.TrafficMax}"
+                                                        LineBrush="{DynamicResource AccentBrush}" GridBrush="{DynamicResource StrokeBrush}"
+                                                        AutomationProperties.Name="Red · KiB por intervalo ETW"/>
+                                                </StackPanel>
+                                            </Border>
+                                                <Border Style="{StaticResource Card}" Padding="8">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding SelectedTrends.FilesMax, StringFormat='Archivos · 0–{0:N0} eventos por intervalo'}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                                    <ui:TrendChart Height="53" Values="{Binding SelectedTrends.Files}" Maximum="{Binding SelectedTrends.FilesMax}"
+                                                        LineBrush="{DynamicResource AccentBrush}" GridBrush="{DynamicResource StrokeBrush}"
+                                                        AutomationProperties.Name="Archivos · eventos 4663 por intervalo"/>
+                                                </StackPanel>
+                                            </Border>
+                                            </UniformGrid>
+                                            <TextBlock Style="{StaticResource Muted}" Text="{Binding EtwStatus}"/>
+                                            <DataGrid ItemsSource="{Binding AppPerformance}" MaxHeight="155">
                                     <DataGrid.Columns>
                                     <DataGridTextColumn Header="Hora" Binding="{Binding Time.LocalDateTime, Mode=OneWay, TargetNullValue=—}" Width="*"/>
                                     <DataGridTextColumn Header="CPU %" Binding="{Binding Cpu, Mode=OneWay, TargetNullValue=—}" Width="72"/>
@@ -560,9 +639,11 @@
                                     <DataGridTextColumn Header="Disco escrito B" Binding="{Binding Written, Mode=OneWay, TargetNullValue=—}" Width="100"/>
                                     <DataGridTextColumn Header="Enviados B" Binding="{Binding Sent, Mode=OneWay, TargetNullValue=—}" Width="86"/>
                                     <DataGridTextColumn Header="Recibidos B" Binding="{Binding Received, Mode=OneWay, TargetNullValue=—}" Width="86"/>
+                                    <DataGridTextColumn Header="Archivos 4663" Binding="{Binding FileEvents, Mode=OneWay, TargetNullValue=—}" Width="90"/>
                                     </DataGrid.Columns>
                                     </DataGrid>
-                                    </DockPanel>
+                                        </StackPanel>
+                                    </ScrollViewer>
                                 </TabItem>
                                 <TabItem Header="Historial" Style="{StaticResource DetailTab}">
                                     <DockPanel>

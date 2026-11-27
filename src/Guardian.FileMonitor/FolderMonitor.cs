@@ -10,18 +10,25 @@ public sealed class FolderMonitor : IDisposable
     private readonly object gate = new();
     private int generation;
     private bool lost;
+    private SensorHealth health = new(DiagnosticState.Disabled, "Monitor de cambios en pausa.");
+
+    public SensorHealth Health
+    {
+        get { lock (gate) return health; }
+    }
 
     public string Configure(IReadOnlyList<string> folders)
     {
         Stop();
         if (folders.Count == 0) return "Selecciona carpetas propias para empezar.";
         int currentGeneration = generation;
-        int unavailable = 0;
+        int unavailable = 0, denied = 0;
         foreach (var path in folders)
         {
             FileSystemWatcher? watcher = null;
             try
             {
+                LocalPathGuard.ValidateExisting(path);
                 watcher = new FileSystemWatcher(path)
                 {
                     IncludeSubdirectories = true,
@@ -39,8 +46,16 @@ public sealed class FolderMonitor : IDisposable
             {
                 watcher?.Dispose();
                 unavailable++;
+                if (error is UnauthorizedAccessException) denied++;
             }
         }
+        lock (gate)
+            if (health.State != DiagnosticState.Partial)
+                health = unavailable == 0 ? new(DiagnosticState.Active, $"Carpetas activas: {watchers.Count}.")
+                    : new(watchers.Count > 0 ? DiagnosticState.Partial :
+                        denied == unavailable ? DiagnosticState.PermissionDenied : DiagnosticState.Error,
+                        $"Carpetas activas: {watchers.Count}. Inaccesibles: {unavailable}.");
+
         return unavailable == 0 ? $"Carpetas activas: {watchers.Count}."
             : $"Carpetas activas: {watchers.Count}. Inaccesibles: {unavailable}.";
     }
@@ -50,7 +65,7 @@ public sealed class FolderMonitor : IDisposable
         lock (gate)
         {
             if (sourceGeneration != generation) return;
-            if (queue.Count >= Capacity) { lost = true; return; }
+            if (queue.Count >= Capacity) { FlagLoss(); return; }
             queue.Enqueue(new(DateTimeOffset.UtcNow, "Windows · FileSystemWatcher", "", title,
                 Severity.Information, path));
         }
@@ -60,8 +75,14 @@ public sealed class FolderMonitor : IDisposable
     {
         lock (gate)
         {
-            if (sourceGeneration == generation) lost = true;
+            if (sourceGeneration == generation) FlagLoss();
         }
+    }
+
+    private void FlagLoss()
+    {
+        lost = true;
+        health = new(DiagnosticState.Partial, "Se perdieron eventos o una carpeta dejó de estar disponible.");
     }
 
     public IReadOnlyList<SecurityEvent> Drain()
@@ -83,6 +104,7 @@ public sealed class FolderMonitor : IDisposable
         lock (gate)
         {
             generation++;
+            health = new(DiagnosticState.Disabled, "Monitor de cambios en pausa o sin carpetas.");
             queue.Clear();
             lost = false;
         }

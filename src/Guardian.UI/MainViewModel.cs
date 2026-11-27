@@ -30,12 +30,18 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
     private readonly RemoteSessions sessions = remoteSessions;
     private readonly ApplicationFirewall appFirewall = applicationFirewall;
     private bool presentationActive = true;
+    private string? activeSection = "Panel principal";
+    private bool WatchingView => activeSection == "Aplicaciones vigiladas";
+    private bool HistoryVisible => activeSection is "Panel principal" or "Historial";
     private bool historyDirty;
     private readonly Queue<double?> networkSamples = new();
     private const int PageSize = 75;
     private GuardianSettings settings = new();
     private CancellationTokenSource? sampling;
     private Task? loop;
+    private Task? stopping;
+    private bool closing;
+    private int selectionRevision;
     private readonly CancellationTokenSource lifetime = new();
     private Snapshot? latest;
     private readonly Queue<double?> cpuSamples = new();
@@ -131,8 +137,9 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
             await LoadFirewallAsync();
             await LoadAntivirusAsync();
             initialized = true;
-            if (settings.StartMonitoring) StartSampling();
-            else Status = "Monitorización en pausa";
+            Status = NeedsFirstRun ? "Preparar el primer inicio" : "Monitorización en pausa";
+            if (!NeedsFirstRun && settings.StartMonitoring) StartSampling();
+            UpdateDiagnostics();
         });
         if (Status == "Iniciando…") Status = "Error de inicialización";
     }
@@ -146,8 +153,9 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
     private void ToggleMenu() => CompactMenu = !CompactMenu;
 
     [RelayCommand]
-    private async Task ToggleMonitoringAsync()
+    private Task ToggleMonitoringAsync() => RunAsync(async () =>
     {
+        if (closing || setupWorking) return;
         if (!initialized)
         {
             Feedback = "La monitorización requiere que Guardian termine de iniciar.";
@@ -155,11 +163,11 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
         }
         if (IsMonitoring) await StopSamplingAsync();
         else StartSampling();
-    }
+    });
 
     private void StartSampling()
     {
-        if (disposed || lifetime.IsCancellationRequested || sampling is not null) return;
+        if (disposed || closing || lifetime.IsCancellationRequested || sampling is not null) return;
         sampling = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         IsMonitoring = true;
         Status = "Monitorización activa";
@@ -167,23 +175,37 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
         liveSources.StartAudit(auditFolders);
         ConfigureLiveSysmon();
         loop = SampleAsync(sampling.Token);
+        UpdateDiagnostics();
     }
 
-    private async Task StopSamplingAsync()
+    private Task StopSamplingAsync() => stopping is { IsCompleted: false } pending
+        ? pending : stopping = StopSamplingCoreAsync();
+
+    private async Task StopSamplingCoreAsync()
     {
         if (sampling is not { } current) return;
         current.Cancel();
-        if (loop is { } running) await running;
-        current.Dispose();
-        sampling = null;
-        await StopAdvancedAsync();
-        folders.Stop();
-        folders.Drain();
-        fileRule.Reset();
-        monitor.Reset();
-        IsMonitoring = false;
-        Status = "Monitorización en pausa";
-        FolderStatus = "Monitorización de carpetas en pausa.";
+        try
+        {
+            if (loop is { } running) await running;
+        }
+        finally
+        {
+            try { await StopAdvancedAsync(); }
+            finally
+            {
+                folders.Stop();
+                current.Dispose();
+                sampling = null;
+                loop = null;
+                fileRule.Reset();
+                monitor.Reset();
+                IsMonitoring = false;
+                Status = "Monitorización en pausa";
+                FolderStatus = "Monitorización de carpetas en pausa.";
+                UpdateDiagnostics();
+            }
+        }
     }
 
     private async Task SampleAsync(CancellationToken token)
@@ -194,21 +216,19 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
             try
             {
                 var current = settings;
+                int revision = selectionRevision;
                 var sample = await Task.Run(async () =>
                 {
-                    var capture = kernel.Take();
+                    var capture = current.EnableEtw ? kernel.Take() : null;
                     var snapshot = monitor.Collect(current, token);
-                    var paths = snapshot.Watched.Select(item => item.Executable).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                    var identities = snapshot.Processes.Data.Where(item => item.StartedUtc.HasValue &&
-                        item.Executable is { } executable && paths.Contains(executable))
-                        .Select(item => new ProcessIdentity(item.Pid, item.StartedUtc!.Value)).ToArray();
-                    var bytes = kernel.Advance(capture, identities, snapshot.Time);
+                    var bytes = capture is null ? null : ReadActivity(snapshot, capture);
                     var own = self.Read();
                     var change = await CheckIntegrityAsync(token);
                     return (snapshot, bytes, own, change);
                 }, token);
                 var result = sample.snapshot;
                 token.ThrowIfCancellationRequested();
+                if (revision != selectionRevision) continue;
                 var observed = folders.Drain();
                 var now = DateTimeOffset.UtcNow;
                 var bursts = fileRule.Evaluate(now, current.FileChangeThreshold, MonitoredFolders, observed);
@@ -221,7 +241,9 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
                 var files = storedChanges.Concat(bursts).ToArray();
                 if (files.Length > 0) await Task.Run(() => store.Record(files, now), token);
                 token.ThrowIfCancellationRequested();
+                if (revision != selectionRevision) continue;
                 latest = result;
+                sampleError = false;
                 Append(cpuSamples, result.Resources.Data.CpuPercent);
                 Append(memorySamples, result.Resources.Data.MemoryPercent);
                 Append(networkSamples, result.Resources.Data.NetworkBytesPerSecond / 1024);
@@ -240,14 +262,17 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
                 if (files.Length > 0 || result.NewAlerts.Count > 0 || sample.change is not null)
                 {
                     historyDirty = true;
-                    if (presentationActive && historyOffset == 0) await ReloadHistoryAsync();
+                    if (presentationActive && HistoryVisible && historyOffset == 0) await ReloadHistoryAsync();
                 }
                 Status = "Monitorización activa";
+                if (presentationActive) UpdateDiagnostics();
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
             catch (Exception error)
             {
+                sampleError = true;
                 Status = "Monitorización incompleta";
+                if (presentationActive) UpdateDiagnostics();
                 SensorSummary = $"No se pudo actualizar la muestra. {DescribeError(error)}";
                 Debug.WriteLine(error);
             }
@@ -260,25 +285,37 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
     private void ApplySnapshot(Snapshot snapshot)
     {
         LastSample = snapshot.Time.ToLocalTime().ToString("HH:mm:ss");
-        ProcessCount = snapshot.Processes.State == SensorState.Unavailable ? "—" : snapshot.Processes.Data.Count.ToString("N0");
-        ConnectionCount = snapshot.Network.State == SensorState.Unavailable ? "—" : snapshot.Network.Data.Count.ToString("N0");
+        ProcessCount = snapshot.Processes.State is SensorState.Available or SensorState.Partial ? snapshot.Processes.Data.Count.ToString("N0") : "—";
+        ConnectionCount = snapshot.Network.State is SensorState.Available or SensorState.Partial ? snapshot.Network.Data.Count.ToString("N0") : "—";
         var counters = snapshot.Resources.Data;
         Cpu = FormatPercent(counters.CpuPercent);
         Memory = FormatPercent(counters.MemoryPercent);
         Network = counters.NetworkBytesPerSecond is double rate ? $"{rate / 1024:N1} KiB/s" : "—";
-        CpuTrend = cpuSamples.ToArray();
-        MemoryTrend = memorySamples.ToArray();
-        NetworkTrend = networkSamples.ToArray();
-        NetworkTrendMax = Math.Max(1, Math.Ceiling(networkSamples.Max() ?? 0));
+        if (activeSection is "Panel principal" or "Rendimiento")
+        {
+            CpuTrend = cpuSamples.ToArray();
+            MemoryTrend = memorySamples.ToArray();
+            NetworkTrend = networkSamples.ToArray();
+            NetworkTrendMax = Math.Max(1, Math.Ceiling(networkSamples.Count == 0 ? 0 : networkSamples.Max() ?? 0));
+        }
         SensorSummary = string.Join("  ·  ", Present("Procesos", snapshot.Processes), Present("Red", snapshot.Network),
             Present("Rendimiento", snapshot.Resources));
         if (AlertSummary == "Esperando la primera muestra.") AlertSummary = "Sin alertas detectadas por los sensores activos";
-        ApplyProcessFilter();
-        ApplyNetworkFilter();
-        string? watchedPath = SelectedWatched?.Executable;
-        Watched = snapshot.Watched;
-        SelectedWatched = watchedPath is null ? null : Watched.FirstOrDefault(item => item.Executable == watchedPath);
+        if (activeSection == "Procesos") ApplyProcessFilter();
+        if (activeSection == "Conexiones de red") ApplyNetworkFilter();
+        if (WatchingView && !Watched.SequenceEqual(snapshot.Watched))
+        {
+            string? watchedPath = SelectedWatched?.Executable;
+            Watched = snapshot.Watched;
+            SelectedWatched = watchedPath is null ? null : Watched.FirstOrDefault(item => item.Executable == watchedPath);
+        }
         UpdateAdvancedPresentation();
+    }
+
+    public void SetPresentationSection(string? section)
+    {
+        activeSection = section;
+        if (presentationActive) SetPresentationActive(true);
     }
 
     public void SetPresentationActive(bool active)
@@ -286,8 +323,10 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
         presentationActive = active;
         if (!active || disposed || lifetime.IsCancellationRequested) return;
         if (latest is { } snapshot) ApplySnapshot(snapshot);
-        LiveFileEvents = auditBuffer.Reverse().ToArray();
-        if (historyDirty && historyOffset == 0) _ = RunAsync(ReloadHistoryAsync);
+        if (activeSection == "Monitor de archivos") LiveFileEvents = auditBuffer.Reverse().ToArray();
+        if (WatchingView) UpdateSelectedAppReads();
+        UpdateDiagnostics();
+        if (HistoryVisible && historyDirty && historyOffset == 0) _ = RunAsync(ReloadHistoryAsync);
     }
 
     private static void Append(Queue<double?> queue, double? value)
@@ -301,6 +340,8 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
     {
         SensorState.Available => $"{name}: disponible",
         SensorState.Partial => $"{name}: cobertura parcial. {result.Detail}",
+        SensorState.PermissionDenied => $"{name}: permisos insuficientes. {result.Detail}",
+        SensorState.Error => $"{name}: error de funcionamiento. {result.Detail}",
         _ => $"{name}: sensor no disponible. {result.Detail}"
     };
 
@@ -401,6 +442,7 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
     private async Task LoadWatchedAsync()
     {
         var saved = await Task.Run(store.GetWatched, lifetime.Token);
+        selectionRevision++;
         var current = Watched.ToDictionary(item => item.Executable, StringComparer.OrdinalIgnoreCase);
         Watched = saved.Select(item => current.TryGetValue(item.Executable, out var existing)
             ? existing with { Threshold = item.CpuThreshold }
@@ -414,9 +456,7 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
         var dialog = new OpenFolderDialog { Title = "Selecciona una carpeta propia para observar cambios" };
         if (dialog.ShowDialog() != true) return;
         var path = Path.TrimEndingDirectorySeparator(dialog.FolderName);
-        EnsureLocalPath(path);
-        if (string.Equals(Path.GetPathRoot(path), path, StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException("Selecciona una carpeta específica.");
+        ValidateFolderScope(path);
         if (MonitoredFolders.Count >= 8) throw new InvalidOperationException("Se alcanzó el límite de ocho carpetas.");
         await Task.Run(() => store.AddFolder(path), lifetime.Token);
         await ReloadFoldersAsync();
@@ -497,28 +537,32 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
     {
         var dialog = new SaveFileDialog { Filter = "Archivo JSON (*.json)|*.json|CSV (*.csv)|*.csv", FileName = "Guardian-historial" };
         if (dialog.ShowDialog() != true) return;
-        EnsureLocalPath(dialog.FileName);
+        string extension = dialog.FilterIndex == 1 ? ".json" : ".csv";
+        string path = dialog.FileName;
+        ValidateExportPath(path, extension);
         var query = CurrentQuery(50_000);
+        var token = lifetime.Token;
         await Task.Run(async () =>
         {
             var entries = store.Query(query);
-            if (dialog.FilterIndex == 1)
+            await AtomicExport.WriteAsync(path, async (output, cancellationToken) =>
             {
-                await using var output = File.Create(dialog.FileName);
-                await JsonSerializer.SerializeAsync(output, entries, cancellationToken: lifetime.Token);
-            }
-            else
-            {
-                await using var writer = new StreamWriter(dialog.FileName);
+                if (extension == ".json")
+                {
+                    await JsonSerializer.SerializeAsync(output, entries, cancellationToken: cancellationToken);
+                    return;
+                }
+
+                await using var writer = new StreamWriter(output, leaveOpen: true);
                 await writer.WriteLineAsync("fecha_utc,fuente,aplicacion,titulo,gravedad,evidencia,revisado");
                 foreach (var entry in entries)
                 {
-                    lifetime.Token.ThrowIfCancellationRequested();
+                    cancellationToken.ThrowIfCancellationRequested();
                     await writer.WriteLineAsync(string.Join(",", Csv(entry.ObservedUtc.ToString("O")), Csv(entry.Source),
                         Csv(entry.Application), Csv(entry.Title), Csv(entry.Severity.ToString()), Csv(entry.Evidence), Csv(entry.Reviewed.ToString())));
                 }
-            }
-        }, lifetime.Token);
+            }, token);
+        }, token);
         Feedback = "Historial exportado.";
     });
 
@@ -542,6 +586,8 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
     {
         var result = await Task.Run(() => eventSources.ReadDefender(lifetime.Token), lifetime.Token);
         DefenderEvents = result.Data;
+        defenderHealth = SensorHealth.FromResult(result, active: false);
+        UpdateDiagnostics();
         DefenderStatus = Present("Registro de Defender", result) + (result.State == SensorState.Available ? ". " + result.Detail : "");
     });
 
@@ -560,6 +606,8 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
     {
         var result = await Task.Run(inventory.ReadFirewall, lifetime.Token);
         FirewallProfiles = result.Data;
+        firewallHealth = SensorHealth.FromResult(result, active: false);
+        UpdateDiagnostics();
         FirewallSummary = FirewallProfiles.Count > 0
             ? string.Join(" · ", FirewallProfiles.Select(profile => $"{profile.Name}: {(profile.Enabled ? "activo" : "desactivado")}"))
             : Present("Firewall", result);
@@ -571,6 +619,8 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
     private async Task LoadAntivirusAsync()
     {
         var result = await Task.Run(AntivirusHealth.Read, lifetime.Token);
+        antivirusHealth = SensorHealth.FromResult(result, active: false);
+        UpdateDiagnostics();
         AntivirusSummary = result.State == SensorState.Unavailable ? $"{result.Data}. {result.Detail}" : result.Data;
     }
 
@@ -601,7 +651,14 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
             return;
         }
 
-        var updated = new GuardianSettings(LightTheme, ReduceMotion, seconds, days, entries, IsMonitoring, limit, KeepFileNames, SystemBackdrop, UseEtw, UseSysmon, size, OmitApplicationNames);
+        if (setupWorking || closing) return;
+        var updated = settings with
+        {
+            LightTheme = LightTheme, ReduceMotion = ReduceMotion, IntervalSeconds = seconds, RetentionDays = days,
+            EventLimit = entries, StartMonitoring = IsMonitoring, FileChangeThreshold = limit, KeepFileNames = KeepFileNames,
+            WindowBackdrop = SystemBackdrop, EnableEtw = UseEtw, EnableSysmon = UseSysmon, HistoryMiB = size,
+            OmitApplicationNames = OmitApplicationNames
+        };
         await Task.Run(() => store.SaveSettings(updated), lifetime.Token);
         bool restartSysmon = settings.EnableSysmon != updated.EnableSysmon;
         bool restartEtw = settings.EnableEtw != updated.EnableEtw;
@@ -650,10 +707,15 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
 
     public async Task ShutdownAsync()
     {
+        closing = true;
         if (ChangeAppRuleCommand.ExecutionTask is { } firewallChange) await firewallChange;
         lifetime.Cancel();
-        await StopSamplingAsync();
-        if (ScanYaraCommand.ExecutionTask is { } scan) await scan;
+        try { await StopSamplingAsync(); }
+        finally
+        {
+            await Task.WhenAll(new[] { ScanYaraCommand.ExecutionTask, ExportHistoryCommand.ExecutionTask,
+                ExportApplicationReportCommand.ExecutionTask, SaveSettingsCommand.ExecutionTask }.OfType<Task>());
+        }
     }
 
     public void Dispose()

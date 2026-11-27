@@ -51,6 +51,17 @@ public partial class MainWindow : Window
     {
         Loaded -= Start;
         await model.InitializeAsync();
+        if (model.NeedsFirstRun) await ShowSetupAsync(automatic: true);
+    }
+
+    private async void OpenSetup(object sender, RoutedEventArgs e) => await ShowSetupAsync(automatic: false);
+
+    private async Task ShowSetupAsync(bool automatic)
+    {
+        if (finishing || !model.CanOpenSetup) return;
+        var dialog = new SetupWindow(model.SetupSettings, model.SensorDiagnostics) { Owner = this };
+        dialog.ShowDialog();
+        await model.ApplySetupAsync(dialog.Choices, automatic);
     }
 
     private void SetTheme(bool light)
@@ -69,8 +80,10 @@ public partial class MainWindow : Window
 
     private void SwitchSection(object sender, SelectionChangedEventArgs e)
     {
-        if (!ReferenceEquals(e.Source, Navigation) || model.ReduceMotion || !IsVisible ||
-            WindowState == WindowState.Minimized || Navigation.SelectedContent is not UIElement content) return;
+        if (!ReferenceEquals(e.Source, Navigation)) return;
+        model.SetPresentationSection((Navigation.SelectedItem as TabItem)?.Header as string);
+        if (model.ReduceMotion || !IsVisible || WindowState == WindowState.Minimized ||
+            Navigation.SelectedContent is not UIElement content) return;
         content.BeginAnimation(OpacityProperty, new DoubleAnimation(0.8, 1, TimeSpan.FromMilliseconds(140))
         {
             FillBehavior = FillBehavior.Stop
@@ -117,6 +130,10 @@ public partial class MainWindow : Window
         try
         {
             await model.ShutdownAsync();
+        }
+        catch (Exception error)
+        {
+            System.Diagnostics.Debug.WriteLine(error);
         }
         finally
         {

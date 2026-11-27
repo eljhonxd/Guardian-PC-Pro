@@ -1,5 +1,12 @@
 # Registro de cambios
 
+## 0.4.0 · Estabilidad y experiencia
+
+- Asistente visual, diagnóstico por sensor y orientación clara en avisos.
+- Gráficas por aplicación e informe de actividad local con fuentes y cobertura.
+- Cierre coordinado, cuota SQLite por contabilidad incremental, exportaciones atómicas y validación de redirecciones.
+- Pruebas de regresión, carga sintética reproducible e informe de seguridad publicado por CI.
+
 ## 0.3.0 · Monitorización avanzada
 
 - ETW optativo con métricas por proceso, continuidad observada de conexiones y Sysmon local.

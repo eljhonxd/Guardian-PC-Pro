@@ -12,3 +12,11 @@ En un Windows 11 de prueba, inicia la misma compilación con el perfil Equilibra
 ```
 
 Repite con ETW habilitado y luego con archivos sintéticos en un directorio autorizado. Guarda versión de Windows, CPU, RAM, perfil, número de procesos vigilados, volumen de eventos y estado de los sensores. Compara medianas y percentiles 95. Para investigar retención de memoria compara memoria privada, hilos e identificadores antes y después de diez ciclos de pausa/reanudación y cinco cambios de carpeta. Usa el mismo tiempo de espera en cada ciclo. Los valores del runner o de otros equipos no sustituyen estas mediciones.
+
+## Carga SQLite portable de 0.4.0
+
+```sh
+dotnet test tests/Guardian.Integration.Tests -c Release --filter FullyQualifiedName~RetentionWorkloadTests --logger 'console;verbosity=detailed'
+```
+
+La prueba usa una base temporal, 10 000 registros iniciales y 20 lotes de 25. Registra mediana y percentil 95 medidos y comprueba el número de filas y el aviso más reciente. Los resultados dependen del equipo y del disco. Usa el script anterior para comparar pausas, bandeja y restauración en un escritorio real.

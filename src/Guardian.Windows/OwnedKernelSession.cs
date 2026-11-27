@@ -16,7 +16,8 @@ internal sealed class OwnedKernelSession : IDisposable
     private const uint StopCode = 1;
     private const int SystemTraceFlags = 4;
     private readonly ulong handle;
-    private int stopped;
+    private readonly object gate = new();
+    private bool stopped;
 
     public OwnedKernelSession(string name)
     {
@@ -35,9 +36,13 @@ internal sealed class OwnedKernelSession : IDisposable
 
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref stopped, 1) != 0) return;
-        uint code = WithProperties("", data => ControlTrace(handle, null, data, StopCode));
-        if (code is not (0 or 4201)) throw new Win32Exception((int)code); // ERROR_WMI_INSTANCE_NOT_FOUND
+        lock (gate)
+        {
+            if (stopped) return;
+            uint code = WithProperties("", data => ControlTrace(handle, null, data, StopCode));
+            if (code is not (0 or 4201)) throw new Win32Exception((int)code); // ERROR_WMI_INSTANCE_NOT_FOUND
+            stopped = true;
+        }
     }
 
     private static uint WithProperties(string name, Func<IntPtr, uint> operation)

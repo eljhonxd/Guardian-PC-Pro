@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Security;
 using Guardian.Core;
-
 using Microsoft.Diagnostics.Tracing.Session;
 
 namespace Guardian.Windows;
@@ -13,9 +12,10 @@ public sealed class KernelActivity
     private CancellationTokenSource? cancellation;
     private Task? worker;
     private TraceEventSession? active;
-    private volatile string status = "ETW desactivado.";
+    private volatile SensorHealth health = new(DiagnosticState.Disabled, "ETW desactivado.");
 
-    public string Status => status;
+    public SensorHealth Health => health;
+    public string Status => Health.Detail;
 
     public async Task SetEnabledAsync(bool enabled)
     {
@@ -34,7 +34,7 @@ public sealed class KernelActivity
         cancellation?.Dispose();
         cancellation = new CancellationTokenSource();
         var token = cancellation.Token;
-        status = "Iniciando la sesión ETW…";
+        health = new(DiagnosticState.Unchecked, "Iniciando la sesión ETW…");
         worker = Task.Factory.StartNew(() => Run(token), CancellationToken.None,
             TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
@@ -43,13 +43,20 @@ public sealed class KernelActivity
     {
         var current = cancellation;
         if (current is null) return;
-        await Task.Run(current.Cancel);
-        if (worker is { } running) await running;
-        current.Dispose();
-        cancellation = null;
-        worker = null;
-        window.Clear();
-        status = "ETW desactivado.";
+        try
+        {
+            await Task.Run(current.Cancel);
+            if (worker is { } running) await running;
+            if (health.State != DiagnosticState.Error)
+                health = new(DiagnosticState.Disabled, "ETW desactivado.");
+        }
+        finally
+        {
+            current.Dispose();
+            cancellation = null;
+            worker = null;
+            window.Clear();
+        }
     }
 
     public IReadOnlyDictionary<ProcessIdentity, ProcessActivityWindow.Pending> Take() => window.Take();
@@ -62,7 +69,8 @@ public sealed class KernelActivity
         try
         {
             if (current is not null && current.EventsLost != 0)
-                status = "ETW activo · Windows informa pérdida de eventos. Los recuentos son parciales.";
+                health = new(DiagnosticState.Partial,
+                    "ETW activo · Windows informa pérdida de eventos. Los recuentos son parciales.");
         }
         catch (Exception error) when (error is InvalidOperationException or Win32Exception or IOException) { }
         return window.Advance(captured, selected, sampleStart);
@@ -98,15 +106,20 @@ public sealed class KernelActivity
             });
             if (token.IsCancellationRequested) return;
             Volatile.Write(ref active, session);
-            status = "ETW activo · disco físico y TCP/UDP durante el intervalo; cobertura dependiente de Windows.";
+            health = new(DiagnosticState.Active,
+                "ETW activo · disco físico y TCP/UDP durante el intervalo; cobertura dependiente de Windows.");
             source.Process();
-            status = "La sesión ETW se cerró.";
+            health = token.IsCancellationRequested
+                ? new(DiagnosticState.Disabled, "ETW desactivado.")
+                : new(DiagnosticState.Error, "La sesión ETW se cerró antes de lo esperado.");
         }
         catch (Exception error) when (error is System.Runtime.InteropServices.ExternalException or UnauthorizedAccessException or
             InvalidOperationException or IOException or SecurityException or NotSupportedException)
         {
             string cause = error is Win32Exception win32 ? $"código Windows {win32.NativeErrorCode}" : error.GetType().Name;
-            status = $"ETW no disponible ({cause}). Comprueba los permisos y la disponibilidad del proveedor.";
+            var state = error is UnauthorizedAccessException or SecurityException or Win32Exception { NativeErrorCode: 5 or 1314 }
+                ? DiagnosticState.PermissionDenied : DiagnosticState.Error;
+            health = new(state, $"ETW no disponible ({cause}). Comprueba los permisos y la disponibilidad del proveedor.");
         }
         finally { Volatile.Write(ref active, null); }
     }

@@ -31,7 +31,7 @@ public sealed class FolderAudit
         }
         catch (Exception error) when (error is EventLogException or UnauthorizedAccessException or SecurityException)
         {
-            return new(events, events.Count == 0 ? SensorState.Unavailable : SensorState.Partial, Channel,
+            return new(events, events.Count == 0 ? EventLogHealth.Classify(error) : SensorState.Partial, Channel,
                 $"Registro inaccesible con los permisos actuales ({error.GetType().Name}).");
         }
     }

@@ -67,7 +67,9 @@ public sealed class SystemInventory
         catch (Exception error) when (error is COMException or UnauthorizedAccessException
             or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
         {
-            return new([], SensorState.Unavailable, "Windows · INetFwPolicy2", error.GetType().Name);
+            var state = error is UnauthorizedAccessException or { HResult: unchecked((int)0x80070005) }
+                ? SensorState.PermissionDenied : SensorState.Error;
+            return new([], state, "Windows · INetFwPolicy2", error.GetType().Name);
         }
         finally
         {

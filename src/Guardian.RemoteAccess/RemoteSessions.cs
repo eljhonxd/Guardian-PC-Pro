@@ -12,7 +12,10 @@ public sealed class RemoteSessions
         const string source = "Windows · WTS";
         token.ThrowIfCancellationRequested();
         if (!WTSEnumerateSessions(IntPtr.Zero, 0, 1, out var buffer, out int count))
-            return new([], SensorState.Unavailable, source, $"Windows devolvió {Marshal.GetLastPInvokeError()}.");
+        {
+            int code = Marshal.GetLastPInvokeError();
+            return new([], code == 5 ? SensorState.PermissionDenied : SensorState.Error, source, $"Windows devolvió {code}.");
+        }
 
         var result = new List<ActiveRemoteSession>();
         bool partial = false;

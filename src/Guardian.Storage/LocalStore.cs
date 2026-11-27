@@ -7,6 +7,9 @@ namespace Guardian.Storage;
 
 public sealed class LocalStore(string databasePath, IEventEvidenceProtection? evidenceProtection = null)
 {
+    private const string EventBytes = "64+length(CAST(source AS BLOB))+length(CAST(application AS BLOB))+" +
+        "length(CAST(title AS BLOB))+length(CAST(evidence AS BLOB))";
+
     private readonly string connectionString = new SqliteConnectionStringBuilder
     {
         DataSource = Path.GetFullPath(databasePath),
@@ -42,7 +45,30 @@ public sealed class LocalStore(string databasePath, IEventEvidenceProtection? ev
             );
             """;
         command.ExecuteNonQuery();
+        using var transaction = connection.BeginTransaction();
+        using var statistics = Command(connection, $$"""
+            CREATE TABLE IF NOT EXISTS event_statistics (
+                id INTEGER PRIMARY KEY CHECK (id=1), bytes INTEGER NOT NULL, last_id INTEGER NOT NULL
+            );
+            INSERT INTO event_statistics
+            SELECT 1, COALESCE((SELECT SUM({{EventBytes}}) FROM events), 0), COALESCE((SELECT MAX(id) FROM events), 0)
+            WHERE NOT EXISTS (SELECT 1 FROM event_statistics WHERE id=1);
+            CREATE TRIGGER IF NOT EXISTS event_statistics_insert AFTER INSERT ON events BEGIN
+                UPDATE event_statistics
+                SET bytes=bytes+({{RowBytes("NEW")}}),last_id=MAX(last_id,NEW.id) WHERE id=1;
+            END;
+            CREATE TRIGGER IF NOT EXISTS event_statistics_delete AFTER DELETE ON events BEGIN
+                UPDATE event_statistics SET bytes=bytes-({{RowBytes("OLD")}}) WHERE id=1;
+            END;
+            """);
+        statistics.Transaction = transaction;
+        statistics.ExecuteNonQuery();
+        transaction.Commit();
     }
+
+    private static string RowBytes(string row) =>
+        $"64+length(CAST({row}.source AS BLOB))+length(CAST({row}.application AS BLOB))+" +
+        $"length(CAST({row}.title AS BLOB))+length(CAST({row}.evidence AS BLOB))";
 
     public GuardianSettings LoadSettings()
     {
@@ -66,12 +92,49 @@ public sealed class LocalStore(string databasePath, IEventEvidenceProtection? ev
         settings.Validate();
         using var connection = Open();
         using var transaction = connection.BeginTransaction();
+        SaveSettings(connection, transaction, settings);
+        transaction.Commit();
+    }
+
+    private static void SaveSettings(SqliteConnection connection, SqliteTransaction transaction, GuardianSettings settings)
+    {
         using var command = Command(connection, "INSERT INTO settings VALUES (1, $value) ON CONFLICT(id) DO UPDATE SET value=$value",
             ("$value", JsonSerializer.Serialize(settings)));
         command.Transaction = transaction;
         command.ExecuteNonQuery();
         Trim(connection, transaction, settings, DateTimeOffset.UtcNow);
+    }
+
+    public void CompleteSetup(GuardianSettings settings, IReadOnlyList<string> applications, IReadOnlyList<string> folders)
+    {
+        settings.Validate();
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        AddScopes(connection, transaction, applications, "watched", "(path,threshold,peak)", "$path,35,0", 100);
+        AddScopes(connection, transaction, folders, "folders", "(path)", "$path", 8);
+        SaveSettings(connection, transaction, settings with { SetupCompleted = true });
         transaction.Commit();
+    }
+
+    private static void AddScopes(SqliteConnection connection, SqliteTransaction transaction, IReadOnlyList<string> paths,
+        string table, string columns, string values, int limit)
+    {
+        using var insert = Command(connection, $"""
+            INSERT OR IGNORE INTO {table}{columns}
+            SELECT {values} WHERE (SELECT COUNT(*) FROM {table}) < $limit
+            """, ("$path", ""), ("$limit", limit));
+        using var exists = Command(connection, $"SELECT EXISTS(SELECT 1 FROM {table} WHERE path=$path)", ("$path", ""));
+        insert.Transaction = transaction;
+        exists.Transaction = transaction;
+        foreach (string path in paths)
+        {
+            if (!Path.IsPathFullyQualified(path)) throw new ArgumentException("Las rutas elegidas deben ser absolutas.");
+            insert.Parameters["$path"].Value = path;
+            if (insert.ExecuteNonQuery() != 0) continue;
+            exists.Parameters["$path"].Value = path;
+            if (Convert.ToInt32(exists.ExecuteScalar()) == 0)
+                throw new InvalidOperationException("La selección supera el máximo de aplicaciones o carpetas.");
+        }
     }
 
     public void Record(IReadOnlyList<SecurityEvent> events, DateTimeOffset now)
@@ -88,16 +151,20 @@ public sealed class LocalStore(string databasePath, IEventEvidenceProtection? ev
         bool omitApplicationNames)
     {
         if (events.Count == 0) return;
+        using var lastId = Command(connection, "SELECT last_id FROM event_statistics WHERE id=1");
+        lastId.Transaction = transaction;
+        long id = Convert.ToInt64(lastId.ExecuteScalar());
         using var insert = Command(connection, """
-            INSERT INTO events(observed,source,application,title,severity,evidence)
-            VALUES ($time,$source,$application,$title,$severity,$evidence)
+            INSERT INTO events(id,observed,source,application,title,severity,evidence)
+            VALUES ($id,$time,$source,$application,$title,$severity,$evidence)
             """);
         insert.Transaction = transaction;
-        foreach (var name in new[] { "$time", "$source", "$application", "$title", "$severity", "$evidence" })
+        foreach (var name in new[] { "$id", "$time", "$source", "$application", "$title", "$severity", "$evidence" })
             insert.Parameters.AddWithValue(name, DBNull.Value);
         insert.Prepare();
         foreach (var entry in events)
         {
+            insert.Parameters["$id"].Value = checked(++id);
             insert.Parameters["$time"].Value = entry.ObservedUtc.ToUnixTimeMilliseconds();
             insert.Parameters["$source"].Value = entry.Source;
             insert.Parameters["$application"].Value = omitApplicationNames ? "" : entry.Application;
@@ -113,17 +180,25 @@ public sealed class LocalStore(string databasePath, IEventEvidenceProtection? ev
         using var trim = Command(connection, """
             DELETE FROM events WHERE observed < $cutoff;
             DELETE FROM events WHERE id IN (SELECT id FROM events ORDER BY observed DESC,id DESC LIMIT -1 OFFSET $limit);
-            DELETE FROM events WHERE id IN (
-                SELECT id FROM (
-                    SELECT id,SUM(64+length(CAST(source AS BLOB))+length(CAST(application AS BLOB))+
-                        length(CAST(title AS BLOB))+length(CAST(evidence AS BLOB)))
-                        OVER (ORDER BY observed DESC,id DESC ROWS UNBOUNDED PRECEDING) AS total
-                    FROM events
-                ) WHERE total > $bytes
-            );
-            """, ("$cutoff", now.AddDays(-settings.RetentionDays).ToUnixTimeMilliseconds()), ("$limit", settings.EventLimit), ("$bytes", settings.HistoryMiB * 1048576L));
+            """, ("$cutoff", now.AddDays(-settings.RetentionDays).ToUnixTimeMilliseconds()), ("$limit", settings.EventLimit));
         trim.Transaction = transaction;
         trim.ExecuteNonQuery();
+
+        long limit = settings.HistoryMiB * 1048576L;
+        using var total = Command(connection, "SELECT bytes FROM event_statistics WHERE id=1");
+        total.Transaction = transaction;
+        if (Convert.ToInt64(total.ExecuteScalar()) <= limit) return;
+
+        using var quota = Command(connection, $"""
+            DELETE FROM events WHERE id IN (
+                SELECT id FROM (
+                    SELECT id,SUM({EventBytes}) OVER (ORDER BY observed DESC,id DESC ROWS UNBOUNDED PRECEDING) AS total
+                    FROM events
+                ) WHERE total > $bytes
+            )
+            """, ("$bytes", limit));
+        quota.Transaction = transaction;
+        quota.ExecuteNonQuery();
     }
 
     public IReadOnlyList<SecurityEvent> Query(TimelineQuery query)
@@ -134,13 +209,15 @@ public sealed class LocalStore(string databasePath, IEventEvidenceProtection? ev
         using var connection = Open();
         string text = query.Search.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
         using var command = Command(connection, """
-            SELECT observed,source,application,title,severity,evidence,id,reviewed FROM events
+            SELECT observed,source,application,title,severity,CASE WHEN $include THEN evidence ELSE '' END,id,reviewed FROM events
             WHERE ($from IS NULL OR observed >= $from) AND ($to IS NULL OR observed <= $to)
               AND ($severity IS NULL OR severity=$severity)
+              AND ($app IS NULL OR application=$app COLLATE NOCASE)
               AND (application LIKE $search ESCAPE '\' OR title LIKE $search ESCAPE '\')
             ORDER BY observed DESC,id DESC LIMIT $limit OFFSET $offset
             """, ("$from", query.FromUtc?.ToUnixTimeMilliseconds()), ("$to", query.ToUtc?.ToUnixTimeMilliseconds()),
-            ("$severity", (int?)query.Severity), ("$search", $"%{text}%"), ("$limit", query.Limit), ("$offset", query.Offset));
+            ("$severity", (int?)query.Severity), ("$search", $"%{text}%"), ("$limit", query.Limit), ("$offset", query.Offset),
+            ("$app", query.ExactApplication), ("$include", query.IncludeEvidence));
         using var reader = command.ExecuteReader();
         var events = new List<SecurityEvent>();
         while (reader.Read())

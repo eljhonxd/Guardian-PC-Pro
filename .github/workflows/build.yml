@@ -38,6 +38,15 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
+          name: GuardianPCPro-auditoria-seguridad
+          path: |
+            docs/PHASE_4_AUDIT.md
+            docs/SECURITY.md
+            docs/WINDOWS_TESTING.md
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
           name: GuardianPCPro-pruebas-windows
           path: TestResults/*.trx
           if-no-files-found: warn

@@ -1,8 +1,10 @@
-# Estado de funcionalidades · 0.3.0
+# Estado de funcionalidades · 0.4.0
 
-La tabla describe la implementación y las comprobaciones pendientes. Los resultados de compilación y pruebas corresponden al commit de la ejecución de GitHub Actions. La auditoría histórica de 0.1.0 se conserva más abajo.
+El asistente visual ofrece permisos y estado comprobado de los sensores y guarda sus selecciones en una transacción. La vista Diagnóstico separa disponibilidad, actividad, desactivación, permisos insuficientes, cobertura parcial, error y fuentes sin comprobar. Las fichas conservan sus pestañas y añaden gráficos de CPU, RAM, tráfico ETW y eventos 4663. El informe local resume muestras de sesión y avisos por nombre visible.
 
-| Área | Alcance en 0.3.0 | Límites y verificación pendiente |
+La tabla describe la implementación que se conserva de 0.3.0 y sus comprobaciones pendientes. Los resultados de compilación y pruebas corresponden al commit de la ejecución de GitHub Actions. La auditoría histórica de 0.1.0 se conserva más abajo.
+
+| Área | Alcance del sensor o función | Límites y verificación pendiente |
 | --- | --- | --- |
 | Interfaz | Conserva el diseño y las animaciones. Añade pestañas temáticas de procesos, conexiones, archivos, rendimiento e historial por aplicación. | Revisar alto contraste, teclado, DPI y espacios de pantalla en escritorio. |
 | ETW | Sesión propia de Windows, optativa, en memoria. Observa transferencia de disco físico y tráfico TCP/UDP en intervalos de procesos vigilados. | Puede requerir permisos, omitir E/S en caché o atribuida al sistema y perder eventos. Faltan mediciones con cargas variadas. |
@@ -18,7 +20,7 @@ La tabla describe la implementación y las comprobaciones pendientes. Los result
 | Funciones conservadas | WTS, Defender, privacidad de cámara/micrófono, firewall reversible, exportación, bandeja y temas. | Validación nativa interactiva y coexistencia con Kaspersky y Defender pendientes. |
 | Distribución | CI genera EXE, ZIP y SHA-256 tras las pruebas. | Firma digital y validación interactiva de instalación/desinstalación. |
 
-[Pruebas de la fase 3](PHASE_3_VALIDATION.md)
+[Auditoría de la fase 4](PHASE_4_AUDIT.md) · [Pruebas de la fase 3](PHASE_3_VALIDATION.md)
 
 ## Auditoría de la versión 0.1.0 frente a los requisitos originales
 

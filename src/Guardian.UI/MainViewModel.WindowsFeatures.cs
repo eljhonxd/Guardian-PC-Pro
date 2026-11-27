@@ -42,10 +42,10 @@ public sealed partial class MainViewModel
 
     private void UpdateSelectedAppReads()
     {
-        if (!AppDetailsExpanded) return;
+        if (!AppDetailsExpanded || !WatchingView) return;
         var path = SelectedWatched?.Executable;
         SelectedApplicationReads = path is null
-            ? [] : FileReads.Concat(LiveFileEvents).Where(item => path.Equals(item.ImagePath, StringComparison.OrdinalIgnoreCase))
+            ? [] : FileReads.Concat(auditBuffer).Where(item => path.Equals(item.ImagePath, StringComparison.OrdinalIgnoreCase))
                 .Distinct().OrderByDescending(item => item.ObservedUtc).Take(100).ToArray();
     }
 
@@ -66,6 +66,8 @@ public sealed partial class MainViewModel
     {
         var result = await Task.Run(() => sessions.Read(lifetime.Token), lifetime.Token);
         ActiveRemoteSessions = result.Data;
+        remoteHealth = SensorHealth.FromResult(result, active: false);
+        UpdateDiagnostics();
         SessionStatus = $"{Present("Sesiones RDP activas", result)} · {ActiveRemoteSessions.Count} visibles";
     });
 
@@ -162,21 +164,18 @@ public sealed partial class MainViewModel
         return dialog.ShowDialog() == true ? dialog.FileName : null;
     }
 
-    private static void EnsureFixedFile(string path)
+    internal static void EnsureFixedFile(string path)
     {
-        EnsureLocalPath(path);
-        var root = Path.GetPathRoot(path)!;
-        string full = Path.GetFullPath(path);
-        if (!string.Equals(full, path, StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException("Selecciona una ruta canónica de una unidad local.");
-        string examined = root;
-        foreach (string segment in full[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (segment.Contains(':')) throw new ArgumentException("Selecciona un archivo del sistema de archivos local.");
-            examined = Path.Combine(examined, segment);
-            if ((File.GetAttributes(examined) & FileAttributes.ReparsePoint) != 0)
-                throw new ArgumentException("Selecciona una ruta sin redirecciones o enlaces.");
-        }
-        if (!File.Exists(full)) throw new FileNotFoundException("El archivo no está disponible.");
+        ValidatePhysicalPath(path);
+        if (!File.Exists(path)) throw new FileNotFoundException("El archivo no está disponible.");
     }
+
+    internal static void ValidateFolderScope(string path)
+    {
+        ValidatePhysicalPath(path);
+        if (string.Equals(Path.GetPathRoot(path), path, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(path))
+            throw new ArgumentException("Selecciona una carpeta específica de una unidad local.");
+    }
+
+    private static void ValidatePhysicalPath(string path) => LocalPathGuard.ValidateExisting(path);
 }

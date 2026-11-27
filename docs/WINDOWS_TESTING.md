@@ -55,3 +55,14 @@ La batería nativa valida el proceso actual, memoria, escucha TCP de bucle local
 6. Confirma la purga por fecha en una base sintética y comprueba que la cuota afecta a los registros retenidos. Prueba instalación, salida hacia la bandeja, cierre y desinstalación sobre Windows 11 con Defender y Kaspersky en sus respectivos equipos.
 
 El job de Windows Server ejecuta pruebas sintéticas de bucle local para ETW y de coincidencia/sin coincidencia para YARA. Estos casos de escritorio amplían la cobertura y quedan pendientes hasta ejecutarse allí.
+
+## Casos de aceptación de 0.4.0
+
+1. Prueba con un perfil limpio y con un perfil que tenga configuración 0.3.0. Recorre el asistente, guarda, omite y vuelve a abrirlo. Verifica restauración de preferencias, selección previa, tema y reducción de movimiento.
+2. Comprueba los estados de diagnóstico con una cuenta estándar, con los sensores opcionales desactivados y con permisos autorizados. Revisa acceso a Security, Sysmon presente o ausente y aviso de cobertura parcial.
+3. Genera eventos sintéticos en una carpeta autorizada y tráfico de bucle local. Revisa escalas, huecos de datos, pestañas, exportación de informe y diferencias entre aviso observado, por revisar y confirmado.
+4. Repite diez ciclos de pausa y reanudación y cinco ciclos de minimización y restauración. Durante la pausa confirma que cesan las lecturas. Al minimizar, comprueba que el muestreo continúa en bandeja y que al restaurar se actualiza la vista.
+5. Mide CPU, RAM, hilos y recursos antes y después de los ciclos. Pulsa Salir completamente y confirma que Guardian no figure como proceso o sesión ETW del producto. Cierra durante un informe o análisis inocuo y comprueba que el archivo anterior permanece.
+6. Instala y desinstala en un perfil de prueba. Comprueba con archivos sintéticos las opciones de conservar/eliminar datos y el rechazo de un directorio redirigido. Repite con Windows sin Internet y con Defender y Kaspersky en sus respectivos entornos.
+
+[Informe de auditoría 0.4.0](PHASE_4_AUDIT.md)

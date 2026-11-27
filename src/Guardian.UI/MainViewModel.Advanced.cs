@@ -12,9 +12,6 @@ using Guardian.Windows;
 
 namespace Guardian.UI;
 
-public sealed record ApplicationPerformance(DateTimeOffset Time, double? Cpu, double? MemoryMiB, long? Read,
-    long? Written, long? Sent, long? Received);
-
 public sealed partial class MainViewModel
 {
     private readonly KernelActivity kernel = kernelActivity;
@@ -74,6 +71,7 @@ public sealed partial class MainViewModel
         LiveAuditStatus = $"Carpetas autorizadas: {auditFolders.Count}.";
         if (sampling is { IsCancellationRequested: false }) liveSources.StartAudit(auditFolders);
         UpdateSelectedAppReads();
+        UpdateDiagnostics();
     }
 
     private void ConfigureLiveSysmon()
@@ -95,21 +93,36 @@ public sealed partial class MainViewModel
         SysmonStatus = "Sysmon en pausa.";
     }
 
-    private void ProcessAdvancedSample(Snapshot snapshot, IReadOnlyDictionary<ProcessIdentity, ActivityBytes> bytes, SelfSample sample)
+    private IReadOnlyDictionary<ProcessIdentity, ActivityBytes> ReadActivity(Snapshot snapshot,
+        IReadOnlyDictionary<ProcessIdentity, ProcessActivityWindow.Pending> captured)
+    {
+        var paths = snapshot.Watched.Select(item => item.Executable).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var identities = snapshot.Processes.Data.Where(item => item.StartedUtc.HasValue &&
+            item.Executable is { } executable && paths.Contains(executable))
+            .Select(item => new ProcessIdentity(item.Pid, item.StartedUtc!.Value)).ToArray();
+        return kernel.Advance(captured, identities, snapshot.Time);
+    }
+
+    private void ProcessAdvancedSample(Snapshot snapshot, IReadOnlyDictionary<ProcessIdentity, ActivityBytes>? bytes, SelfSample sample)
     {
         ownLatest = sample;
         var enabledPaths = snapshot.Watched.Select(item => item.Executable).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var old in appHistory.Keys.Where(path => !enabledPaths.Contains(path)).ToArray()) appHistory.Remove(old);
         var processes = snapshot.Processes.Data.ToLookup(item => item.Executable, StringComparer.OrdinalIgnoreCase);
+        var audited = liveSources.DrainAudit();
+        var auditedCounts = audited.Items.Where(item => item.ImagePath is not null)
+            .ToLookup(item => item.ImagePath!, StringComparer.OrdinalIgnoreCase);
+        bool auditActive = liveSources.AuditHealth.State == DiagnosticState.Active;
 
         foreach (var app in snapshot.Watched)
         {
-            if (app.CpuPercent is null && app.MemoryMiB is null) continue;
+            int? fileEvents = auditActive ? auditedCounts[app.Executable].Count() : null;
+            if (app.CpuPercent is null && app.MemoryMiB is null && fileEvents is not > 0) continue;
             var sampleBytes = default(ActivityBytes);
             bool hasBytes = false;
             foreach (var process in processes[app.Executable])
             {
-                if (process.StartedUtc is not { } started || !bytes.TryGetValue(new(process.Pid, started), out var observed)) continue;
+                if (bytes is null || process.StartedUtc is not { } started || !bytes.TryGetValue(new(process.Pid, started), out var observed)) continue;
                 hasBytes = true;
                 sampleBytes = new(sampleBytes.DiskRead + observed.DiskRead, sampleBytes.DiskWritten + observed.DiskWritten,
                     sampleBytes.Sent + observed.Sent, sampleBytes.Received + observed.Received);
@@ -117,10 +130,9 @@ public sealed partial class MainViewModel
 
             if (!appHistory.TryGetValue(app.Executable, out var history)) appHistory[app.Executable] = history = new();
             AddBounded(history, new(snapshot.Time, app.CpuPercent, app.MemoryMiB, hasBytes ? sampleBytes.DiskRead : null,
-                hasBytes ? sampleBytes.DiskWritten : null, hasBytes ? sampleBytes.Sent : null, hasBytes ? sampleBytes.Received : null), 45);
+                hasBytes ? sampleBytes.DiskWritten : null, hasBytes ? sampleBytes.Sent : null, hasBytes ? sampleBytes.Received : null, fileEvents), 45);
         }
 
-        var audited = liveSources.DrainAudit();
         foreach (var entry in audited.Items)
             AddBounded(auditBuffer, ObservationCorrelation.Match(entry, snapshot.Time, snapshot.Processes.Data, snapshot.Network.Data), 240);
         var sysmon = liveSources.DrainSysmon();
@@ -130,7 +142,11 @@ public sealed partial class MainViewModel
             EtwStatus = kernel.Status;
             LiveAuditStatus = $"Carpetas autorizadas: {auditFolders.Count}. {audited.Status}";
             SysmonStatus = $"Sysmon · {sysmon.Status}";
-            if (audited.Items.Count > 0) LiveFileEvents = auditBuffer.Reverse().ToArray();
+            if (audited.Items.Count > 0)
+            {
+                if (activeSection == "Monitor de archivos") LiveFileEvents = auditBuffer.Reverse().ToArray();
+                if (WatchingView) UpdateSelectedAppReads();
+            }
         }
     }
 
@@ -147,13 +163,14 @@ public sealed partial class MainViewModel
             SelfStatus = $"CPU {FormatPercent(current.CpuPercent)} · RAM {current.WorkingSetBytes / 1048576d:N1} MiB · " +
                 $"Privada {current.PrivateBytes / 1048576d:N1} MiB · {current.Handles} identificadores · {current.Threads} hilos";
 
-        if (!AppDetailsExpanded) return;
+        if (!AppDetailsExpanded || !WatchingView) return;
         var path = SelectedWatched?.Executable;
         if (path is null || latest is not { } snapshot)
         {
             AppProcesses = [];
             AppConnections = [];
             AppPerformance = [];
+            UpdateApplicationTrends([]);
             AppSysmonEvents = [];
             return;
         }
@@ -164,6 +181,7 @@ public sealed partial class MainViewModel
         AppConnections = snapshot.Network.Data.Where(item => item.OwnerStartedUtc is { } started &&
             identities.Contains(new(item.Pid, started))).Take(256).ToArray();
         AppPerformance = appHistory.TryGetValue(path, out var history) ? history.Reverse().ToArray() : [];
+        UpdateApplicationTrends(AppPerformance);
         AppSysmonEvents = sysmonBuffer.Reverse().Where(item => path.Equals(item.Image, StringComparison.OrdinalIgnoreCase)).ToArray();
     }
 
@@ -210,6 +228,8 @@ public sealed partial class MainViewModel
     {
         var result = await Task.Run(() => background.Read(lifetime.Token), lifetime.Token);
         BackgroundComponents = result.Data;
+        inventoryHealth = SensorHealth.FromResult(result, active: false);
+        UpdateDiagnostics();
         BackgroundStatus = Present("Servicios y tareas programadas", result);
     });
 

@@ -25,3 +25,7 @@ Guardian inicia ETW solo al habilitarlo y vigilar una aplicación. Usa StartTrac
 La auditoría en directo se autoriza por carpeta y puede revocarse. Guardian no cambia la SACL, la política de Windows ni la configuración de Sysmon. El proceso registra metadatos de eventos solo en memoria para esas vistas. El historial durable puede omitir nombres de aplicaciones y mantiene DPAPI para evidencia nueva. La cuota cubre el tamaño lógico aproximado de los eventos retenidos. Los archivos SQLite pueden reutilizar espacio ya asignado.
 
 La integridad registra SHA-256 con consentimiento para ejecutables locales de la lista. Se repite la observación antes de alertar. La base y los archivos del mismo perfil siguen a alcance de programas con ese usuario. No se desactivan productos de seguridad ni se requieren excepciones de antivirus.
+
+## Revisión 0.4.0
+
+Las exportaciones usan un archivo temporal local y lo reemplazan al finalizar. Los informes por aplicación omiten rutas, extremos de red y texto de evidencia. El asistente guarda preferencias y ámbitos en SQLite y usa los permisos de la cuenta. El desinstalador conserva la base de datos si detecta una redirección al purgar. [Auditoría 0.4.0](PHASE_4_AUDIT.md)

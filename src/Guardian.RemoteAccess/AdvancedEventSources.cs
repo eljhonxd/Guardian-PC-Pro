@@ -52,6 +52,9 @@ public sealed class AdvancedEventSources : IDisposable
     public (IReadOnlyList<FileReadObservation> Items, string Status) DrainAudit() => audit.Drain();
     public (IReadOnlyList<SysmonObservation> Items, string Status) DrainSysmon() => sysmon.Drain();
 
+    public SensorHealth AuditHealth => audit.Health;
+    public SensorHealth SysmonHealth => sysmon.Health;
+
     public void Dispose()
     {
         audit.Dispose();

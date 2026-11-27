@@ -65,6 +65,33 @@ public sealed class AdvancedWindowsTests
         Assert.Equal("ETW desactivado.", kernel.Status);
     }
 
+    [EtwFixtureFact]
+    public async Task ConcurrentStopsAndRepeatedStartsLeaveNoGuardianEtwSessions()
+    {
+        static string[] Sessions() => Microsoft.Diagnostics.Tracing.Session.TraceEventSession.GetActiveSessionNames()
+            .Where(name => name.StartsWith("GuardianPCPro-", StringComparison.Ordinal)).Order().ToArray();
+
+        var before = Sessions();
+        var kernel = new KernelActivity();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        for (int i = 0; i < 3; i++)
+        {
+            try
+            {
+                await kernel.SetEnabledAsync(true);
+                while (kernel.Health.State == DiagnosticState.Unchecked)
+                    await Task.Delay(50, timeout.Token);
+                Assert.Equal(DiagnosticState.Active, kernel.Health.State);
+            }
+            finally
+            {
+                await Task.WhenAll(kernel.SetEnabledAsync(false), kernel.SetEnabledAsync(false));
+            }
+            Assert.Equal(DiagnosticState.Disabled, kernel.Health.State);
+            Assert.Equal(before, Sessions());
+        }
+    }
+
     [YaraFixtureFact]
     public async Task YaraMatchesOnlyTheSyntheticFixture()
     {

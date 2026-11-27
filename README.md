@@ -8,7 +8,7 @@ Guardian PC Pro es una aplicación de escritorio de seguridad defensiva para Win
 - SQLite local con filtros, exportación manual, revisión y retención configurable.
 - Consultas de Defender, sesiones RDP activas y políticas de privacidad. YARA opcional y bloqueo saliente reversible por aplicación.
 
-El trabajo principal se ejecuta localmente, sin cuenta ni telemetría. Consulta el [estado de funcionalidades](docs/FEATURE_STATUS.md) para conocer la cobertura y las validaciones pendientes.
+El asistente de primer inicio ayuda a decidir qué observar. Diagnóstico de sensores muestra la cobertura y las fichas de aplicaciones ofrecen gráficos e informes locales. El trabajo principal se ejecuta localmente, sin cuenta ni telemetría. Consulta el [estado de funcionalidades](docs/FEATURE_STATUS.md) para conocer la cobertura y las validaciones pendientes.
 
 ## Compilar en Windows 11
 
@@ -36,3 +36,5 @@ Linux admite compilación cruzada mediante `EnableWindowsTargeting`. La ejecuci�
 - [Resultados de la fase 2](docs/PHASE_2_VALIDATION.md)
 
 - [Validación 0.3.0](docs/PHASE_3_VALIDATION.md) y [medición de rendimiento](docs/PERFORMANCE.md)
+
+- [Auditoría, regresiones y seguridad de 0.4.0](docs/PHASE_4_AUDIT.md)

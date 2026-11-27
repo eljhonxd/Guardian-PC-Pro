@@ -1,6 +1,7 @@
 using System.Diagnostics.Eventing.Reader;
 using System.Security;
 using System.Xml;
+using Guardian.Core;
 
 namespace Guardian.RemoteAccess;
 
@@ -9,7 +10,7 @@ internal sealed class EventSubscription<T> : IDisposable where T : class
     private readonly object gate = new();
     private readonly Queue<T> queue = new();
     private EventLogWatcher? watcher;
-    private string status = "Desactivado.";
+    private SensorHealth health = new(DiagnosticState.Disabled, "Suscripción desactivada.");
     private int generation;
     private int lost;
 
@@ -20,7 +21,7 @@ internal sealed class EventSubscription<T> : IDisposable where T : class
         lock (gate)
         {
             source = generation;
-            status = "Suscripción activa.";
+            health = new(DiagnosticState.Active, "Suscripción activa. La configuración de Windows determina qué eventos se generan.");
         }
         try
         {
@@ -32,7 +33,7 @@ internal sealed class EventSubscription<T> : IDisposable where T : class
         {
             watcher?.Dispose();
             watcher = null;
-            lock (gate) status = $"Registro no disponible ({error.GetType().Name}).";
+            lock (gate) health = EventLogHealth.FromException(error);
         }
     }
 
@@ -42,9 +43,13 @@ internal sealed class EventSubscription<T> : IDisposable where T : class
         if (record is null)
         {
             lock (gate)
-                if (source == generation) status = $"Cobertura interrumpida ({args.EventException?.GetType().Name ?? "registro"}).";
+                if (source == generation) health = args.EventException is { } error
+                    ? EventLogHealth.FromException(error) : new(DiagnosticState.Error, "El registro interrumpió la suscripción.");
             return;
         }
+
+        lock (gate)
+            if (source != generation) return;
 
         try
         {
@@ -68,13 +73,24 @@ internal sealed class EventSubscription<T> : IDisposable where T : class
         }
     }
 
+    public SensorHealth Health
+    {
+        get
+        {
+            lock (gate)
+                return lost > 0 && health.State == DiagnosticState.Active
+                    ? new(DiagnosticState.Partial, $"Eventos omitidos en esta sesión: {lost}.")
+                    : health;
+        }
+    }
+
     public (IReadOnlyList<T> Items, string Status) Drain()
     {
         lock (gate)
         {
             var result = queue.ToArray();
             queue.Clear();
-            return (result, lost > 0 ? $"{status} Eventos omitidos en esta sesión: {lost}." : status);
+            return (result, Health.Detail);
         }
     }
 
@@ -85,9 +101,14 @@ internal sealed class EventSubscription<T> : IDisposable where T : class
             generation++;
             queue.Clear();
             lost = 0;
-            status = "Desactivado.";
+            health = new(DiagnosticState.Disabled, "Suscripción desactivada.");
         }
-        watcher?.Dispose();
+        var previous = watcher;
         watcher = null;
+        try { previous?.Dispose(); }
+        catch (Exception error) when (error is EventLogException or UnauthorizedAccessException or SecurityException)
+        {
+            lock (gate) health = EventLogHealth.FromException(error);
+        }
     }
 }

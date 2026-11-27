@@ -1,4 +1,4 @@
-﻿Avisos de terceros de Guardian PC Pro 0.3.0
+﻿Avisos de terceros de Guardian PC Pro 0.4.0
 
 Los componentes incluidos en la distribución conservan sus licencias.
 Microsoft.Diagnostics.Tracing.TraceEvent 4.0.2, Microsoft.Diagnostics.NETCore.Client y componentes de .NET: MIT.

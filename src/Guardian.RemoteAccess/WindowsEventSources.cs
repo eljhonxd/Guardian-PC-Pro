@@ -40,7 +40,7 @@ public sealed class WindowsEventSources
         }
         catch (Exception error) when (error is EventLogException or UnauthorizedAccessException or SecurityException)
         {
-            return new(events, events.Count == 0 ? SensorState.Unavailable : SensorState.Partial, channel,
+            return new(events, events.Count == 0 ? EventLogHealth.Classify(error) : SensorState.Partial, channel,
                 $"Windows no permitió consultar todo el registro ({error.GetType().Name}).");
         }
     }

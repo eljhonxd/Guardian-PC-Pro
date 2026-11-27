@@ -1,8 +1,8 @@
 ﻿[Setup]
 AppId={{0DBD4462-F16E-42BC-A74C-54B1E719DB44}
 AppName=Guardian PC Pro
-AppVersion=0.3.0
-VersionInfoVersion=0.3.0.0
+AppVersion=0.4.0
+VersionInfoVersion=0.4.0.0
 DefaultDirName={localappdata}\Programs\Guardian PC Pro
 DefaultGroupName=Guardian PC Pro
 DisableDirPage=no
@@ -40,6 +40,17 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "GuardianPCPro"; Flags: deletevalue; Tasks: not startup
 
 [Code]
+function GetFileAttributesW(FileName: String): LongWord;
+  external 'GetFileAttributesW@kernel32.dll stdcall uninstallonly';
+
+function IsRedirected(Path: String): Boolean;
+var
+  Attributes: LongWord;
+begin
+  Attributes := GetFileAttributesW(Path);
+  Result := (Attributes <> $FFFFFFFF) and ((Attributes and $400) <> 0);
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   DataDir: String;
@@ -51,6 +62,14 @@ begin
       mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) <> IDYES then
     Exit;
   DataDir := ExpandConstant('{localappdata}\GuardianPCPro');
+  if IsRedirected(ExpandConstant('{localappdata}')) or IsRedirected(DataDir) or
+     IsRedirected(DataDir + '\guardian.db') or IsRedirected(DataDir + '\guardian.db-wal') or
+     IsRedirected(DataDir + '\guardian.db-shm') then
+  begin
+    SuppressibleMsgBox('Se conservan los datos porque la ruta incluye una redirección.',
+      mbInformation, MB_OK, IDOK);
+    Exit;
+  end;
   RemovedDb := not FileExists(DataDir + '\guardian.db') or DeleteFile(DataDir + '\guardian.db');
   RemovedWal := not FileExists(DataDir + '\guardian.db-wal') or DeleteFile(DataDir + '\guardian.db-wal');
   RemovedShm := not FileExists(DataDir + '\guardian.db-shm') or DeleteFile(DataDir + '\guardian.db-shm');
