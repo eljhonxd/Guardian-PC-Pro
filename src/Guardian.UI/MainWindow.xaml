@@ -459,8 +459,20 @@
                     <StackPanel DockPanel.Dock="Top">
                         <TextBlock Text="Diagnóstico de sensores" Style="{StaticResource Title}"/>
                         <TextBlock Style="{StaticResource Muted}" Text="Consulta qué fuentes están en uso y qué limita su cobertura. Los registros bajo demanda se comprueban desde su sección."/>
-                        <Button Content="Actualizar firewall y antivirus" Command="{Binding RefreshDiagnosticsCommand}" HorizontalAlignment="Left" Margin="0,0,0,10"/>
+                        <WrapPanel Margin="0,0,0,8">
+                            <Button Content="Comprobar este equipo" Command="{Binding RefreshDiagnosticsCommand}"
+                                    ToolTip="Abre los canales locales sin leer entradas y comprueba SQLite en modo de solo lectura."/>
+                            <Button Content="Exportar diagnóstico" Command="{Binding ExportDiagnosticsCommand}"
+                                    ToolTip="Guarda estados y cifras sin rutas, direcciones, nombres de usuario ni mensajes libres."/>
+                            <Button Content="Crear respaldo local" Command="{Binding BackupDatabaseCommand}"/>
+                            <Button Content="Compactar SQLite" Command="{Binding CompactDatabaseCommand}" ToolTip="Pausa la monitorización antes de recuperar páginas libres."/>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding DiagnosticsStatus}" Style="{StaticResource Muted}" AutomationProperties.LiveSetting="Polite"/>
+                        <TextBlock Text="{Binding DatabaseStatus}" Style="{StaticResource Muted}"/>
+                        <TextBlock Text="{Binding DiagnosticResources}" Style="{StaticResource Muted}"/>
                     </StackPanel>
+                    <TabControl Style="{StaticResource DetailTabs}">
+                        <TabItem Header="Fuentes" Style="{StaticResource DetailTab}">
                     <DataGrid ItemsSource="{Binding SensorDiagnostics}" RowHeight="Auto" MinRowHeight="40">
                         <DataGrid.Resources>
                             <Style x:Key="DiagnosticText" TargetType="TextBlock">
@@ -475,6 +487,37 @@
                             <DataGridTextColumn Header="Qué observa" Binding="{Binding Purpose, Mode=OneWay}" Width="1.8*" ElementStyle="{StaticResource DiagnosticText}"/>
                         </DataGrid.Columns>
                     </DataGrid>
+                        </TabItem>
+                        <TabItem Header="Pruebas sintéticas" Style="{StaticResource DetailTab}">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Top">
+                                    <TextBlock Style="{StaticResource Muted}" Text="La prueba usa un archivo inocuo y una conexión de bucle local. La monitorización normal se pausa y los resultados de prueba quedan en esta pantalla."/>
+                                    <WrapPanel Margin="0,0,0,8">
+                                        <Button Content="Iniciar pruebas" Command="{Binding RunSyntheticTestsCommand}"/>
+                                        <Button Content="Cancelar" Command="{Binding RunSyntheticTestsCancelCommand}"/>
+                                    </WrapPanel>
+                                    <TextBlock Text="{Binding SyntheticStatus}" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite"/>
+                                </StackPanel>
+                                <DataGrid ItemsSource="{Binding SyntheticResults}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Prueba sintética" Binding="{Binding Test, Mode=OneWay}" Width="*"/>
+                                        <DataGridTextColumn Header="Estado" Binding="{Binding Label, Mode=OneWay}" Width="140"/>
+                                        <DataGridTextColumn Header="Resultado" Binding="{Binding Result, Mode=OneWay}" Width="2*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </DockPanel>
+                        </TabItem>
+                        <TabItem Header="Errores recientes" Style="{StaticResource DetailTab}">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Top" Style="{StaticResource Muted}" Text="Hasta 32 errores de la sesión. Se conservan las categorías y el área, sin mensajes ni rutas."/>
+                                <DataGrid ItemsSource="{Binding DiagnosticFaults}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Categoría" Binding="{Binding Description, Mode=OneWay}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </DockPanel>
+                        </TabItem>
+                    </TabControl>
                 </DockPanel>
             </TabItem>
             <TabItem x:Name="SettingsTab" Header="Configuración" ToolTip="Configuración" Tag="">

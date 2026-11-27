@@ -1,4 +1,6 @@
-# Estado de funcionalidades · 0.4.0
+# Estado de funcionalidades · 0.5.0
+
+El centro local de diagnóstico, las pruebas sintéticas, el respaldo SQLite y la actualización manual se detallan en la [auditoría 0.5.0](PHASE_5_AUDIT.md) y en los [requisitos pendientes para 1.0](REQUIREMENTS_1_0.md).
 
 El asistente visual ofrece permisos y estado comprobado de los sensores y guarda sus selecciones en una transacción. La vista Diagnóstico separa disponibilidad, actividad, desactivación, permisos insuficientes, cobertura parcial, error y fuentes sin comprobar. Las fichas conservan sus pestañas y añaden gráficos de CPU, RAM, tráfico ETW y eventos 4663. El informe local resume muestras de sesión y avisos por nombre visible.
 

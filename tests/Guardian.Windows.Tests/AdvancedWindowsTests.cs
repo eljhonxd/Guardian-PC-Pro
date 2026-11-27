@@ -7,6 +7,7 @@ using Guardian.Windows;
 
 namespace Guardian.Windows.Tests;
 
+[Collection("Guardian ETW")]
 public sealed class AdvancedWindowsTests
 {
     [Fact]

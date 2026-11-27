@@ -7,7 +7,7 @@ public sealed partial class MainViewModel
     private bool setupWorking;
 
     public bool NeedsFirstRun => initialized && !settings.SetupCompleted;
-    public bool CanOpenSetup => initialized && !setupWorking && !closing;
+    public bool CanOpenSetup => initialized && !setupWorking && !closing && !syntheticActive && !maintenanceActive;
     public Guardian.Core.GuardianSettings SetupSettings => settings.SetupCompleted
         ? settings with { StartMonitoring = IsMonitoring } : settings;
 

@@ -14,15 +14,17 @@ internal sealed class OwnedKernelSession : IDisposable
     private const uint DiskIo = 0x00000100;
     private const uint NetworkTcpIp = 0x00010000;
     private const uint StopCode = 1;
+    private const uint QueryCode = 0;
+    private const uint InstanceNotFound = 4201;
     private const int SystemTraceFlags = 4;
     private readonly ulong handle;
     private readonly object gate = new();
     private bool stopped;
 
-    public OwnedKernelSession(string name)
+    public OwnedKernelSession(string name, Guid identity = default)
     {
         ulong started = 0;
-        uint code = WithProperties(name, data => StartTrace(out started, name, data));
+        uint code = WithProperties(name, data => StartTrace(out started, name, data), identity);
         if (code != 0) throw new Win32Exception((int)code);
         handle = started;
         ulong flags = Thread | DiskIo | NetworkTcpIp;
@@ -40,12 +42,34 @@ internal sealed class OwnedKernelSession : IDisposable
         {
             if (stopped) return;
             uint code = WithProperties("", data => ControlTrace(handle, null, data, StopCode));
-            if (code is not (0 or 4201)) throw new Win32Exception((int)code); // ERROR_WMI_INSTANCE_NOT_FOUND
+            if (code is not (0 or InstanceNotFound)) throw new Win32Exception((int)code); // ERROR_WMI_INSTANCE_NOT_FOUND
             stopped = true;
         }
     }
 
-    private static uint WithProperties(string name, Func<IntPtr, uint> operation)
+    internal static bool IsPresent(string name, Guid identity)
+    {
+        Guid found = Guid.Empty;
+        uint code = WithProperties(name, data =>
+        {
+            uint result = ControlTrace(0, name, data, QueryCode);
+            if (result == 0) found = Marshal.PtrToStructure<Properties>(data).Header.Guid;
+            return result;
+        });
+        if (code == InstanceNotFound) return false;
+        if (code != 0) throw new Win32Exception((int)code);
+        if (found != identity) throw new InvalidDataException("La identidad ETW no coincide.");
+        return true;
+    }
+
+    internal static void Recover(string name, Guid identity)
+    {
+        if (!IsPresent(name, identity)) return;
+        uint code = WithProperties(name, data => ControlTrace(0, name, data, StopCode));
+        if (code is not (0 or InstanceNotFound)) throw new Win32Exception((int)code);
+    }
+
+    private static uint WithProperties(string name, Func<IntPtr, uint> operation, Guid identity = default)
     {
         int header = Marshal.SizeOf<Properties>();
         int bytes = header + 1024;
@@ -55,7 +79,7 @@ internal sealed class OwnedKernelSession : IDisposable
             Marshal.Copy(new byte[bytes], 0, memory, bytes);
             var props = new Properties
             {
-                Header = new() { BufferSize = (uint)bytes, ClientContext = 1, Flags = TracedGuid },
+                Header = new() { BufferSize = (uint)bytes, ClientContext = 1, Flags = TracedGuid, Guid = identity },
                 BufferSize = 64,
                 MinimumBuffers = 4,
                 MaximumBuffers = 128,

@@ -40,9 +40,9 @@ public partial class App : Application
             return;
         }
 
-        var data = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GuardianPCPro");
         services = new ServiceCollection()
-            .AddSingleton(new LocalStore(Path.Combine(data, "GuardianPCPro", "guardian.db"), new WindowsEvidenceProtection()))
+            .AddSingleton(new LocalStore(Path.Combine(data, "guardian.db"), new WindowsEvidenceProtection()))
             .AddSingleton<IProcessSensor, ProcessSensor>()
             .AddSingleton<INetworkSensor, NetworkSensor>()
             .AddSingleton<IResourceSensor, ResourceSensor>()
@@ -55,7 +55,7 @@ public partial class App : Application
             .AddSingleton<RemoteSessions>()
             .AddSingleton<ApplicationFirewall>()
             .AddSingleton<SystemInventory>()
-            .AddSingleton<KernelActivity>()
+            .AddSingleton(new KernelActivity(data))
             .AddSingleton<AdvancedEventSources>()
             .AddSingleton<SelfPerformance>()
             .AddSingleton<BackgroundInventory>()

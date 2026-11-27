@@ -66,3 +66,18 @@ El job de Windows Server ejecuta pruebas sintéticas de bucle local para ETW y d
 6. Instala y desinstala en un perfil de prueba. Comprueba con archivos sintéticos las opciones de conservar/eliminar datos y el rechazo de un directorio redirigido. Repite con Windows sin Internet y con Defender y Kaspersky en sus respectivos entornos.
 
 [Informe de auditoría 0.4.0](PHASE_4_AUDIT.md)
+
+## Aceptación preestable 0.5.0
+
+| Escenario de escritorio | Criterio |
+| --- | --- |
+| Diagnóstico con cuenta normal | Las fuentes ausentes, sin permisos o sin medir muestran estados distintos. El JSON carece de rutas, IP, nombres y errores libres. |
+| Pruebas sintéticas | Verifica señales de proceso, archivo, TCP local y SQLite. Cancela y comprueba que el historial real no añade eventos del asistente. |
+| ETW y cierre abrupto en una máquina de prueba | Recupera solo la sesión de Guardian con su identidad protegida. La monitorización y las protecciones de otras aplicaciones siguen disponibles. |
+| Alta accesibilidad | Temas claro, oscuro y contraste del sistema. Teclado, lector de pantalla, 100/150/200 %, redimensionado, animaciones y bandeja. |
+| Instalación y actualización local | Actualiza desde 0.3 y 0.4 con perfiles sintéticos. Conserva configuraciones, historial y listas. Comprueba ambos hashes, copia previa y restauración con Guardian cerrado. |
+| Sesiones prolongadas | Ejecuta el [procedimiento](PERFORMANCE.md) a 15 minutos, 1 hora y 8 horas con escenarios visible, en bandeja y pausa. Conserva cifras reales. |
+| Coexistencia y offline | Ejecuta sin red en pruebas separadas con Defender y Kaspersky activos. Comprueba YARA, Sysmon y SACL de prueba con permisos correspondientes. |
+| Desinstalación | Verifica conservar y purgar solo datos propios, caso de ruta redirigida y reglas del firewall voluntarias. |
+
+Estos escenarios de escritorio no se declaran aprobados por el runner Windows Server. [Auditoría y requisitos](PHASE_5_AUDIT.md)

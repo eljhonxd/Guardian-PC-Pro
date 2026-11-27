@@ -20,3 +20,18 @@ dotnet test tests/Guardian.Integration.Tests -c Release --filter FullyQualifiedN
 ```
 
 La prueba usa una base temporal, 10 000 registros iniciales y 20 lotes de 25. Registra mediana y percentil 95 medidos y comprueba el número de filas y el aviso más reciente. Los resultados dependen del equipo y del disco. Usa el script anterior para comparar pausas, bandeja y restauración en un escritorio real.
+
+## Sesiones de 15 minutos, 1 hora y 8 horas
+
+Usa Windows 11 x64, un perfil de prueba y una compilación concreta. Registra el perfil de Guardian y si ETW, Sysmon y la auditoría están activos. Deja estabilizar la aplicación. Identifica su PID y repite cada duración en cada escenario autorizado.
+
+```powershell
+./scripts/Measure-Guardian.ps1 -ProcessId 1234 -Duration 15m -Interval 5 -Scenario visible |
+    Export-Csv .\guardian-visible-15m.csv -NoTypeInformation
+./scripts/Measure-Guardian.ps1 -ProcessId 1234 -Duration 1h -Interval 15 -Scenario bandeja |
+    Export-Csv .\guardian-bandeja-1h.csv -NoTypeInformation
+./scripts/Measure-Guardian.ps1 -ProcessId 1234 -Duration 8h -Interval 30 -Scenario bandeja |
+    Export-Csv .\guardian-bandeja-8h.csv -NoTypeInformation
+```
+
+Los CSV incluyen CPU, conjunto de trabajo, memoria privada, identificadores, hilos y tamaño físico de SQLite, WAL y SHM. Anota pausas, reanudaciones y restauraciones de bandeja. Para comparar, repite con el mismo intervalo, actividad sintética y sensores. Estas duraciones siguen pendientes de ejecución en un escritorio Windows 11.

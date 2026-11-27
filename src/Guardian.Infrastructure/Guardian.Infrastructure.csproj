@@ -3,5 +3,6 @@
     <ProjectReference Include="../Guardian.Core/Guardian.Core.csproj" />
     <ProjectReference Include="../Guardian.ThreatDetection/Guardian.ThreatDetection.csproj" />
     <ProjectReference Include="../Guardian.Storage/Guardian.Storage.csproj" />
+    <ProjectReference Include="../Guardian.FileMonitor/Guardian.FileMonitor.csproj" />
   </ItemGroup>
 </Project>

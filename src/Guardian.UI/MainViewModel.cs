@@ -46,7 +46,6 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
     private Snapshot? latest;
     private readonly Queue<double?> cpuSamples = new();
     private readonly Queue<double?> memorySamples = new();
-    private readonly Dictionary<(string Path, long Length, long Modified), (string Hash, string Signature)> executableChecks = new();
     private DateTimeOffset nextNotification;
     private int historyOffset;
     private int historyRequest;
@@ -131,6 +130,7 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
             LoadAdvancedPreferences();
             WindowBackdropIndex = settings.WindowBackdrop switch { 2 => 0, 3 => 1, _ => 2 };
             MonitoredFolders = await Task.Run(store.GetFolders, lifetime.Token);
+            await kernel.RecoverAsync();
             await LoadAuditScopeAsync();
             await ReloadHistoryAsync();
             await LoadWatchedAsync();
@@ -155,7 +155,7 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
     [RelayCommand]
     private Task ToggleMonitoringAsync() => RunAsync(async () =>
     {
-        if (closing || setupWorking) return;
+        if (closing || setupWorking || maintenanceActive || syntheticActive) return;
         if (!initialized)
         {
             Feedback = "La monitorización requiere que Guardian termine de iniciar.";
@@ -274,7 +274,7 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
                 Status = "Monitorización incompleta";
                 if (presentationActive) UpdateDiagnostics();
                 SensorSummary = $"No se pudo actualizar la muestra. {DescribeError(error)}";
-                Debug.WriteLine(error);
+                ReportFault(FaultArea.Sampling, error);
             }
 
             try { await Task.Delay(TimeSpan.FromSeconds(settings.IntervalSeconds), token); }
@@ -316,6 +316,7 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
     {
         activeSection = section;
         if (presentationActive) SetPresentationActive(true);
+        if (section == "Diagnóstico de sensores") RefreshDiagnosticsOnEntry();
     }
 
     public void SetPresentationActive(bool active)
@@ -366,17 +367,11 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
         {
             EnsureFixedFile(path);
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous);
-            var key = (path, file.Length, File.GetLastWriteTimeUtc(path).Ticks);
-            if (!executableChecks.TryGetValue(key, out var check))
-            {
-                string digest = Convert.ToHexString(await SHA256.HashDataAsync(file, lifetime.Token));
-                file.Position = 0;
-                check = (digest, OfflineSignature.Describe(file));
-                if (executableChecks.Count >= 64) executableChecks.Clear();
-                executableChecks[key] = check;
-            }
+            var digest = Convert.ToHexString(await SHA256.HashDataAsync(file, lifetime.Token));
+            file.Position = 0;
+            string signature = OfflineSignature.Describe(file);
             var info = FileVersionInfo.GetVersionInfo(path);
-            return $"{path}\nEmpresa declarada: {info.CompanyName ?? "sin información"}\nSHA-256: {check.Hash}\n{check.Signature}";
+            return $"{path}\nEmpresa declarada: {info.CompanyName ?? "sin información"}\nSHA-256: {digest}\n{signature}";
         }, lifetime.Token);
     });
 
@@ -620,6 +615,8 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
     {
         var result = await Task.Run(AntivirusHealth.Read, lifetime.Token);
         antivirusHealth = SensorHealth.FromResult(result, active: false);
+        if (result.State is SensorState.Available or SensorState.Partial)
+            antivirusHealth = antivirusHealth with { Detail = result.Data };
         UpdateDiagnostics();
         AntivirusSummary = result.State == SensorState.Unavailable ? $"{result.Data}. {result.Detail}" : result.Data;
     }
@@ -682,7 +679,7 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
         Feedback = "";
         try { await action(); }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-        catch (Exception error) { Feedback = DescribeError(error); Debug.WriteLine(error); }
+        catch (Exception error) { Feedback = DescribeError(error); ReportFault(FaultArea.Operation, error); }
     }
 
     private static string DescribeError(Exception error) => error switch
@@ -714,7 +711,9 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
         finally
         {
             await Task.WhenAll(new[] { ScanYaraCommand.ExecutionTask, ExportHistoryCommand.ExecutionTask,
-                ExportApplicationReportCommand.ExecutionTask, SaveSettingsCommand.ExecutionTask }.OfType<Task>());
+                ExportApplicationReportCommand.ExecutionTask, SaveSettingsCommand.ExecutionTask,
+                RunSyntheticTestsCommand.ExecutionTask, ExportDiagnosticsCommand.ExecutionTask,
+                BackupDatabaseCommand.ExecutionTask, CompactDatabaseCommand.ExecutionTask }.OfType<Task>());
         }
     }
 

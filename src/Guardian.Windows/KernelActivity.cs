@@ -1,12 +1,30 @@
 using System.ComponentModel;
+using Process = System.Diagnostics.Process;
 using System.Security;
 using Guardian.Core;
 using Microsoft.Diagnostics.Tracing.Session;
 
 namespace Guardian.Windows;
 
-public sealed class KernelActivity
+public sealed class KernelActivity(string? recoveryDirectory = null)
 {
+    private readonly EtwRecovery? recovery = recoveryDirectory is null ? null :
+        new EtwRecovery(recoveryDirectory, CurrentSession());
+    private volatile SensorHealth recoveryHealth = new(DiagnosticState.Unchecked, "Recuperación propia sin comprobar.");
+
+    public SensorHealth RecoveryHealth => recoveryHealth;
+
+    public async Task RecoverAsync()
+    {
+        await lifecycle.WaitAsync();
+        try
+        {
+            if (recovery is not null && worker is not { IsCompleted: false })
+                recoveryHealth = await Task.Run(recovery.Recover);
+        }
+        finally { lifecycle.Release(); }
+    }
+
     private readonly ProcessActivityWindow window = new();
     private readonly SemaphoreSlim lifecycle = new(1);
     private CancellationTokenSource? cancellation;
@@ -76,13 +94,33 @@ public sealed class KernelActivity
         return window.Advance(captured, selected, sampleStart);
     }
 
+    private static int CurrentSession()
+    {
+        using var current = Process.GetCurrentProcess();
+        return current.SessionId;
+    }
+
     private void Run(CancellationToken token)
     {
+        EtwRecovery.Claim? claim = null;
         try
         {
             if (token.IsCancellationRequested) return;
-            string name = $"GuardianPCPro-{Guid.NewGuid():N}";
-            using var owned = new OwnedKernelSession(name);
+            Guid identity = Guid.NewGuid();
+            string name = $"GuardianPCPro-{identity:N}";
+            if (recovery is not null)
+            {
+                recoveryHealth = recovery.Recover();
+                if (recoveryHealth.State != DiagnosticState.Available)
+                {
+                    health = recoveryHealth;
+                    return;
+                }
+                using var current = Process.GetCurrentProcess();
+                claim = new(name, identity, current.Id, current.StartTime.ToUniversalTime().Ticks);
+                recovery.Write(claim);
+            }
+            using var owned = new OwnedKernelSession(name, identity);
             using var session = new TraceEventSession(name, TraceEventSessionOptions.Attach) { StopOnDispose = false };
             var source = session.Source;
             var kernel = source.Kernel;
@@ -114,13 +152,18 @@ public sealed class KernelActivity
                 : new(DiagnosticState.Error, "La sesión ETW se cerró antes de lo esperado.");
         }
         catch (Exception error) when (error is System.Runtime.InteropServices.ExternalException or UnauthorizedAccessException or
-            InvalidOperationException or IOException or SecurityException or NotSupportedException)
+            InvalidOperationException or IOException or InvalidDataException or SecurityException or NotSupportedException or
+            System.Security.Cryptography.CryptographicException or ArgumentException)
         {
             string cause = error is Win32Exception win32 ? $"código Windows {win32.NativeErrorCode}" : error.GetType().Name;
             var state = error is UnauthorizedAccessException or SecurityException or Win32Exception { NativeErrorCode: 5 or 1314 }
                 ? DiagnosticState.PermissionDenied : DiagnosticState.Error;
             health = new(state, $"ETW no disponible ({cause}). Comprueba los permisos y la disponibilidad del proveedor.");
         }
-        finally { Volatile.Write(ref active, null); }
+        finally
+        {
+            Volatile.Write(ref active, null);
+            if (claim is not null) recovery?.Complete(claim);
+        }
     }
 }

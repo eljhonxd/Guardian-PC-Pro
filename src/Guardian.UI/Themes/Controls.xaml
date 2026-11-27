@@ -69,6 +69,8 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsSelected" Value="True">
                             <Setter TargetName="Cell" Property="Background" Value="{DynamicResource SelectionBrush}"/>
+                            <Setter TargetName="Cell" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            <Setter TargetName="Cell" Property="BorderThickness" Value="0,0,0,1"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
                             <Setter TargetName="Cell" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>

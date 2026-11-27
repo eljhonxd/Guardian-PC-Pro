@@ -29,3 +29,7 @@ La integridad registra SHA-256 con consentimiento para ejecutables locales de la
 ## Revisión 0.4.0
 
 Las exportaciones usan un archivo temporal local y lo reemplazan al finalizar. Los informes por aplicación omiten rutas, extremos de red y texto de evidencia. El asistente guarda preferencias y ámbitos en SQLite y usa los permisos de la cuenta. El desinstalador conserva la base de datos si detecta una redirección al purgar. [Auditoría 0.4.0](PHASE_4_AUDIT.md)
+
+## Revisión 0.5.0
+
+Consulta la recuperación ETW, privacidad de informes y riesgos residuales en la [auditoría preestable](PHASE_5_AUDIT.md).

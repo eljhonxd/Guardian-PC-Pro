@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## 0.5.0 · Preestable
+
+- Centro de diagnóstico local, JSON por lista cerrada y pruebas sintéticas aisladas.
+- Recuperación ETW por identidad, esquema SQLite versionado y mantenimiento local.
+- Guía de actualización manual, paleta de alto contraste y verificación de descargas por CI.
+
 ## 0.4.0 · Estabilidad y experiencia
 
 - Asistente visual, diagnóstico por sensor y orientación clara en avisos.

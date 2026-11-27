@@ -16,6 +16,11 @@ public sealed class SetupWindowTests
             {
                 var app = new App();
                 app.InitializeComponent();
+                var highContrast = new System.Windows.ResourceDictionary
+                {
+                    Source = new Uri("/GuardianPCPro;component/Themes/HighContrast.xaml", UriKind.Relative)
+                };
+                Assert.True(highContrast.Contains("TextBrush"));
                 var window = new SetupWindow(new GuardianSettings(ReduceMotion: true), []);
                 Assert.Equal("Tu equipo, tus datos", Assert.IsType<TextBlock>(window.FindName("StepTitle")).Text);
                 Assert.Null(window.Choices);

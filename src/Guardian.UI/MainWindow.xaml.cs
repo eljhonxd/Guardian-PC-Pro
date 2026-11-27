@@ -38,7 +38,8 @@ public partial class MainWindow : Window
 
         model.ThemeChanged += SetTheme;
         model.BackdropChanged += ApplyBackdrop;
-        SourceInitialized += (_, _) => ApplyBackdrop();
+        SourceInitialized += (_, _) => SetTheme(model.LightTheme);
+        SystemParameters.StaticPropertyChanged += OnSystemAppearanceChanged;
         IsVisibleChanged += (_, _) => UpdatePresentation();
         StateChanged += (_, _) => UpdatePresentation();
         model.ShowAlert += OnAlert;
@@ -67,11 +68,21 @@ public partial class MainWindow : Window
     private void SetTheme(bool light)
     {
         var dictionaries = Application.Current.Resources.MergedDictionaries;
+        string palette = SystemParameters.HighContrast ? "HighContrast" : light ? "Light" : "Dark";
         dictionaries[0] = new ResourceDictionary
         {
-            Source = new Uri(light ? "Themes/Light.xaml" : "Themes/Dark.xaml", UriKind.Relative)
+            Source = new Uri($"Themes/{palette}.xaml", UriKind.Relative)
         };
         ApplyBackdrop();
+    }
+
+    private void OnSystemAppearanceChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(SystemParameters.HighContrast)) return;
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            if (!finishing) SetTheme(model.LightTheme);
+        });
     }
 
     private void ApplyBackdrop() => WindowBackdrop.Apply(this, model.LightTheme, model.SystemBackdrop);
@@ -137,6 +148,7 @@ public partial class MainWindow : Window
         }
         finally
         {
+            SystemParameters.StaticPropertyChanged -= OnSystemAppearanceChanged;
             model.ThemeChanged -= SetTheme;
             model.BackdropChanged -= ApplyBackdrop;
             model.ShowAlert -= OnAlert;

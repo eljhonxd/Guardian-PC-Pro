@@ -2,7 +2,11 @@ namespace Guardian.Core;
 
 public static class LocalPathGuard
 {
-    public static void ValidateExisting(string path)
+    public static void ValidateExisting(string path) => Validate(path, allowMissing: false);
+
+    public static void ValidateCreation(string path) => Validate(path, allowMissing: true);
+
+    private static void Validate(string path, bool allowMissing)
     {
         string? root = Path.GetPathRoot(path);
         if (!Path.IsPathFullyQualified(path) || root is null ||
@@ -20,7 +24,13 @@ public static class LocalPathGuard
             if (OperatingSystem.IsWindows() && segment.Contains(':'))
                 throw new ArgumentException("Selecciona una ruta de archivos local.");
             prefix = Path.Combine(prefix, segment);
-            if ((File.GetAttributes(prefix) & FileAttributes.ReparsePoint) != 0)
+            FileAttributes attributes;
+            try { attributes = File.GetAttributes(prefix); }
+            catch (Exception error) when (allowMissing && error is (FileNotFoundException or DirectoryNotFoundException))
+            {
+                return;
+            }
+            if ((attributes & FileAttributes.ReparsePoint) != 0)
                 throw new ArgumentException("Selecciona una ruta sin enlaces ni redirecciones.");
         }
     }

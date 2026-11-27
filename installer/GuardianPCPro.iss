@@ -1,8 +1,8 @@
 ﻿[Setup]
 AppId={{0DBD4462-F16E-42BC-A74C-54B1E719DB44}
 AppName=Guardian PC Pro
-AppVersion=0.4.0
-VersionInfoVersion=0.4.0.0
+AppVersion=0.5.0
+VersionInfoVersion=0.5.0.0
 DefaultDirName={localappdata}\Programs\Guardian PC Pro
 DefaultGroupName=Guardian PC Pro
 DisableDirPage=no
@@ -51,6 +51,25 @@ begin
   Result := (Attributes <> $FFFFFFFF) and ((Attributes and $400) <> 0);
 end;
 
+function CanReadExclusively(Path: String): Boolean;
+var
+  Stream: TFileStream;
+begin
+  Result := not FileExists(Path);
+  if Result then
+    Exit;
+  try
+    Stream := TFileStream.Create(Path, fmOpenRead or fmShareExclusive);
+    try
+      Result := True;
+    finally
+      Stream.Free;
+    end;
+  except
+    Result := False;
+  end;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   DataDir: String;
@@ -67,6 +86,14 @@ begin
      IsRedirected(DataDir + '\guardian.db-shm') then
   begin
     SuppressibleMsgBox('Se conservan los datos porque la ruta incluye una redirección.',
+      mbInformation, MB_OK, IDOK);
+    Exit;
+  end;
+  if (not CanReadExclusively(DataDir + '\guardian.db')) or
+     (not CanReadExclusively(DataDir + '\guardian.db-wal')) or
+     (not CanReadExclusively(DataDir + '\guardian.db-shm')) then
+  begin
+    SuppressibleMsgBox('Se conservan los datos. Cierra Guardian PC Pro y comprueba el acceso a la base local.',
       mbInformation, MB_OK, IDOK);
     Exit;
   end;

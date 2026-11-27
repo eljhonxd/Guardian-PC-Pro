@@ -5,8 +5,10 @@ using Microsoft.Data.Sqlite;
 
 namespace Guardian.Storage;
 
-public sealed class LocalStore(string databasePath, IEventEvidenceProtection? evidenceProtection = null)
+public sealed partial class LocalStore(string databasePath, IEventEvidenceProtection? evidenceProtection = null)
 {
+    public const int CurrentSchema = 5;
+
     private const string EventBytes = "64+length(CAST(source AS BLOB))+length(CAST(application AS BLOB))+" +
         "length(CAST(title AS BLOB))+length(CAST(evidence AS BLOB))";
 
@@ -19,12 +21,19 @@ public sealed class LocalStore(string databasePath, IEventEvidenceProtection? ev
 
     public void Initialize()
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(databasePath))!);
+        string fullPath = Path.GetFullPath(databasePath);
+        LocalPathGuard.ValidateCreation(fullPath);
+        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
         using var connection = Open();
+        using var schema = Command(connection, "PRAGMA user_version");
+        if (Convert.ToInt32(schema.ExecuteScalar()) > CurrentSchema)
+            throw new InvalidDataException("La base se creó con una versión posterior de Guardian. Conserva los datos y usa una versión compatible.");
+        using var journal = Command(connection, "PRAGMA journal_mode = WAL");
+        journal.ExecuteNonQuery();
+        using var transaction = connection.BeginTransaction();
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = """
-            PRAGMA journal_mode = WAL;
-            PRAGMA secure_delete = ON;
             CREATE TABLE IF NOT EXISTS events (
                 id INTEGER PRIMARY KEY, observed INTEGER NOT NULL, source TEXT NOT NULL,
                 application TEXT NOT NULL, title TEXT NOT NULL, severity INTEGER NOT NULL,
@@ -45,7 +54,6 @@ public sealed class LocalStore(string databasePath, IEventEvidenceProtection? ev
             );
             """;
         command.ExecuteNonQuery();
-        using var transaction = connection.BeginTransaction();
         using var statistics = Command(connection, $$"""
             CREATE TABLE IF NOT EXISTS event_statistics (
                 id INTEGER PRIMARY KEY CHECK (id=1), bytes INTEGER NOT NULL, last_id INTEGER NOT NULL
@@ -60,6 +68,7 @@ public sealed class LocalStore(string databasePath, IEventEvidenceProtection? ev
             CREATE TRIGGER IF NOT EXISTS event_statistics_delete AFTER DELETE ON events BEGIN
                 UPDATE event_statistics SET bytes=bytes-({{RowBytes("OLD")}}) WHERE id=1;
             END;
+            PRAGMA user_version = {{CurrentSchema}};
             """);
         statistics.Transaction = transaction;
         statistics.ExecuteNonQuery();
