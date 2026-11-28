@@ -47,12 +47,20 @@ function Choose-UninstallResponse([string]$ExpectedText, [switch]$Completion) {
     $children = [Windows.Automation.TreeScope]::Children
     $tree = [Windows.Automation.TreeScope]::Descendants
     $timer = [Diagnostics.Stopwatch]::StartNew()
+    $seen = @()
     do {
         foreach ($window in $root.FindAll($children, $any)) {
-            if ($window.Current.ClassName -ne '#32770' -or $window.Current.Name -notlike '*Guardian*') { continue }
+            $name = $window.Current.Name
+            $class = $window.Current.ClassName
+            if ($class -notin @('#32770','TNewTaskDialog','TMessageForm') -and $name -notlike '*Guardian*') { continue }
+            if ($ExpectedText -eq 'Guardian PC Pro' -and $name -notlike '*Guardian*') { continue }
             $controls = $window.FindAll($tree, $any)
             $text = @($controls | ForEach-Object { $_.Current.Name }) -join ' '
-            if ($text -notlike "*$ExpectedText*") { continue }
+            if ($text -notlike "*$ExpectedText*") {
+                $description = "$class ($name): $text"
+                if ($description -notin $seen) { $seen += $description }
+                continue
+            }
             $expectedButtons = if ($Completion) { @('OK','Aceptar') } else { @('Yes','&Yes','Sí','&Sí') }
             $yes = $controls | Where-Object {
                 $_.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and $_.Current.Name -in $expectedButtons
@@ -77,7 +85,7 @@ function Choose-UninstallResponse([string]$ExpectedText, [switch]$Completion) {
         }
         Start-Sleep -Milliseconds 250
     } while ($timer.Elapsed.TotalSeconds -lt 22)
-    throw "No se mostró la confirmación: $ExpectedText."
+    throw "No se mostró la confirmación: $ExpectedText. Diálogos vistos: $($seen -join ' | ')"
 }
 
 function Guardian-Database([string]$Command) {
