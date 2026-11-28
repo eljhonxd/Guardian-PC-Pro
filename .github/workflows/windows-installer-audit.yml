@@ -1,0 +1,48 @@
+name: Guardian PC Pro · Auditoría de instalación
+
+on:
+  push:
+    branches: [guardian-0.6-auditoria-nube]
+    paths:
+      - .github/workflows/windows-installer-audit.yml
+      - scripts/Test-InstallerCloud.ps1
+      - scripts/installer-fixture.py
+      - installer/**
+      - src/**
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-2025
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Descargar 0.5.0 y comprobar la integridad
+        env:
+          ARTIFACT_READ_TOKEN: ${{ github.token }}
+        run: |
+          ./scripts/Prepare-DesktopValidation.ps1 -Commit 7fc471383079cfd54b94f7e4e846470d4c580605 -RunId 46075166495 -ArtifactId 15233854917
+          $dir = Join-Path $env:RUNNER_TEMP 'guardian-original-packages'
+          $exe = Join-Path $dir 'GuardianPCPro-Setup-x64.exe'
+          $digest = (Get-FileHash -LiteralPath $exe).Hash.ToLowerInvariant()
+          if ("$digest  GuardianPCPro-Setup-x64.exe" -notin (Get-Content -LiteralPath "$dir/SHA256SUMS.txt")) {
+              throw 'El instalador 0.5.0 no coincide con el manifiesto.'
+          }
+      - run: ./scripts/Install-Inno-CI.ps1
+      - run: ./scripts/Publish-Windows.ps1 -Installer
+      - name: Instalar, actualizar, iniciar y desinstalar
+        run: |
+          & powershell.exe -NoProfile -NonInteractive -Sta -File ./scripts/Test-InstallerCloud.ps1 -Original "$env:RUNNER_TEMP/guardian-original-packages/GuardianPCPro-Setup-x64.exe" -Updated "artifacts/GuardianPCPro-Setup-x64.exe" -OutputDirectory "$env:RUNNER_TEMP/guardian-desktop-evidence"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Guardian-auditoria-instalacion
+          path: ${{ runner.temp }}/guardian-desktop-evidence/
+          if-no-files-found: error
