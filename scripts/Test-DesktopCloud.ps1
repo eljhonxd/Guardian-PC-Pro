@@ -483,6 +483,10 @@ try {
                 [void](Assert-Visible $script:main 'Pausar' $controlType::Button)
             }
         }
+        if (-not $SkipInteractions -and (Test-Path (Join-Path $PSScriptRoot 'Invoke-DesktopAudit.ps1'))) {
+            . (Join-Path $PSScriptRoot 'Invoke-DesktopAudit.ps1')
+            Invoke-ExtraDesktopAudit
+        }
         Focus-Window $script:mainHandle
         Open-Section 'Panel principal'
         [void](Assert-Visible $script:main 'Pausar' $controlType::Button)

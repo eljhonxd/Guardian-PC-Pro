@@ -1,0 +1,118 @@
+﻿function Set-LocalFileDialog([string]$Path) {
+    $handle = Wait-Until { Window-DialogHandle $script:mainHandle } 'El selector de archivos no apareció.'
+    $dialog = $elementType::FromHandle($handle)
+    try {
+        $field = Find-Control $dialog '' $controlType::Edit '1001' -Visible
+        if (-not $field) {
+            $container = Find-Control $dialog '' $null '1148' -Visible
+            if ($container) { $field = Find-Control $container '' $controlType::Edit -Visible }
+        }
+        if (-not $field) { throw 'No apareció el campo de nombre de archivo.' }
+        $field.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($Path)
+        Confirm-Dialog $handle @('Open','Abrir','Save','Guardar')
+        [void](Wait-Until { -not [GuardianDesktopNative]::IsForeground($handle) } 'El selector no confirmó el archivo.')
+    }
+    finally {
+        if ([GuardianDesktopNative]::IsForeground($handle)) { [Windows.Forms.SendKeys]::SendWait('{ESC}') }
+    }
+}
+
+function Invoke-ExtraDesktopAudit {
+    Run-Case 'Propiedades del proceso con SHA-256 real' {
+        Open-Section 'Procesos'
+        Set-Filter $script:main 'Buscar por nombre, PID o ruta' ([string]$script:appProcess.Id)
+        $own = Wait-Until {
+            $grid = Find-Control $script:main '' $controlType::DataGrid -Visible
+            if ($grid) { Find-Cell $grid 'GuardianPCPro' }
+        } 'La tabla no mostró Guardian.'
+        Select-GridRow $own
+        Press-UiButton $script:main 'Propiedades y SHA-256'
+        $digest = (Get-FileHash -LiteralPath (Join-Path $Portable 'GuardianPCPro.exe') -Algorithm SHA256).Hash
+        [void](Wait-Until { Find-Cell $script:main $digest } 'No se mostró el SHA-256 del archivo ejecutado.')
+        [void](Save-Png $script:main '14-proceso-propiedades')
+    }
+    Run-Case 'Accesos remotos, eventos y sesiones visibles' {
+        Open-Section 'Accesos remotos'
+        Press-UiButton $script:main 'Consultar eventos'
+        Press-UiButton $script:main 'Actualizar sesiones activas'
+        [void](Wait-Until { Find-Cell $script:main 'visibles' } 'No apareció el resultado de sesiones.')
+        [void](Save-Png $script:main '15-accesos-remotos')
+    }
+    Run-Case 'Consulta de cámara y micrófono' {
+        Open-Section 'Privacidad'
+        Press-UiButton $script:main 'Consultar políticas'
+        [void](Wait-Until { Find-Cell $script:main 'Micrófono' } 'La consulta no devolvió la fila del micrófono.')
+        [void](Save-Png $script:main '16-privacidad')
+    }
+    Run-Case 'Inicio automático, servicios y tareas' {
+        Open-Section 'Inicio automático'
+        Press-UiButton $script:main 'Consultar entradas'
+        [void](Save-Png $script:main '17-inicio-automatico')
+        Press-UiButton $script:main 'Consultar servicios y tareas'
+        Open-Detail 'Servicios y tareas'
+        [void](Wait-Until {
+            Find-Control $script:main '' $controlType::DataItem -Visible
+        } 'No se observaron filas de servicios o tareas.' 30)
+        [void](Save-Png $script:main '18-servicios-tareas')
+    }
+    Run-Case 'Historial con filtro, exportación JSON y cancelación' {
+        Open-Section 'Historial'
+        Set-Filter $script:main 'Buscar por aplicación o actividad' 'Renombrado'
+        Press-UiButton $script:main 'Filtrar'
+        [void](Wait-Until { Find-Cell $script:main 'Renombrado' } 'No apareció el registro sintético.')
+        $file = Join-Path $fixture 'historial-auditoria.json'
+        Press-UiButton $script:main 'Exportar'
+        Set-LocalFileDialog $file
+        [void](Wait-Until { Test-Path -LiteralPath $file } 'No se escribió el historial exportado.')
+        $entries = @(Get-Content -LiteralPath $file -Raw | ConvertFrom-Json)
+        if ($entries.Count -eq 0 -or @($entries | Where-Object Title -ne 'Renombrado').Count) { throw 'El archivo exportado no respetó el filtro.' }
+        Press-UiButton $script:main 'Eliminar historial'
+        $cancel = Wait-Until { Window-DialogHandle $script:mainHandle } 'No apareció la confirmación de eliminación.'
+        $dialog = $elementType::FromHandle($cancel)
+        $no = Find-Control $dialog 'No' $controlType::Button -Visible
+        if (-not $no) { throw 'No apareció la opción de cancelar la eliminación.' }
+        $no.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+        [void](Wait-Until { -not [GuardianDesktopNative]::IsForeground($cancel) } 'La confirmación no se cerró.')
+        [void](Wait-Until { Find-Cell $script:main 'Renombrado' } 'Cancelar la eliminación no conservó el historial.')
+        [void](Save-Png $script:main '19-historial')
+    }
+    Run-Case 'Pantalla de rendimiento con gráficas' {
+        Open-Section 'Rendimiento'
+        [void](Assert-Visible $script:main 'Rendimiento' $controlType::Text)
+        [void](Save-Png $script:main '20-rendimiento')
+    }
+    Run-Case 'Diagnóstico JSON local sin los datos de prueba' {
+        Open-Section 'Diagnóstico de sensores'
+        Press-UiButton $script:main 'Comprobar este equipo'
+        $file = Join-Path $fixture 'diagnostico-auditoria.json'
+        Press-UiButton $script:main 'Exportar diagnóstico'
+        Set-LocalFileDialog $file
+        [void](Wait-Until { Test-Path -LiteralPath $file } 'No se escribió el informe local.')
+        $json = Get-Content -LiteralPath $file -Raw
+        [void]($json | ConvertFrom-Json)
+        if ($json.Contains($fixture) -or $json -match 'GuardianFixture-Cloud|127\.0\.0\.1|muestra\.prueba') {
+            throw 'El informe mostró metadatos del ámbito de prueba.'
+        }
+    }
+    Run-Case 'Ocultar a bandeja y reactivar mediante el protocolo local' {
+        Press-UiButton $script:main 'Minimizar a bandeja'
+        [void](Wait-Until { -not (Find-Window 'Guardian PC Pro') } 'La ventana no se ocultó a bandeja.')
+        $activation = Start-Process -FilePath (Join-Path $Portable 'GuardianPCPro.exe') -WorkingDirectory $Portable -ArgumentList 'guardianpcpro-local://sensores' -PassThru
+        if (-not $activation.WaitForExit(6000)) { throw 'La instancia secundaria no terminó.' }
+        $script:main = Wait-Until { Find-Window 'Guardian PC Pro' } 'La instancia activa no se restauró.'
+        [void](Assert-Visible $script:main 'Comprobar este equipo' $controlType::Button)
+        if ((Get-Handle $script:main) -ne $script:mainHandle) { throw 'La activación cambió la ventana de origen.' }
+        'El proceso original reapareció en Diagnóstico. El clic en el centro de notificaciones requiere otra prueba.'
+    }
+    Run-Case 'Navegación repetida y cambios de tema' {
+        for ($i=0; $i -lt 3; $i++) {
+            Open-Section 'Configuración'
+            Toggle-Ui $script:main 'Usar Liquid Glass Light' 'On'
+            Open-Section 'Procesos'
+            Open-Section 'Configuración'
+            Toggle-Ui $script:main 'Usar Liquid Glass Light' 'Off'
+            Open-Section 'Conexiones de red'
+        }
+        'Tres ciclos con cambios de tema y tabla.'
+    }
+}

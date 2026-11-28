@@ -2,13 +2,15 @@ name: Validar el escritorio de Guardian PC Pro 0.6.0
 
 on:
   push:
-    branches: [guardian-0.6-validacion-final]
+    branches: [guardian-0.6-validacion-final, guardian-0.6-auditoria-nube]
     paths:
       - .github/workflows/windows-desktop.yml
       - scripts/Prepare-DesktopValidation.ps1
       - scripts/Test-DesktopCloud.ps1
       - scripts/GuardianDesktopNative.cs
-      - src/Guardian.UI/Themes/Controls.xaml
+      - scripts/Invoke-DesktopAudit.ps1
+      - src/**
+      - installer/**
 
 permissions:
   contents: read
@@ -49,9 +51,14 @@ jobs:
       - name: Ejecutar Guardian y examinar el escritorio
         shell: pwsh
         run: |
-          $mode = if ('${{ matrix.perfil }}' -eq 'estabilidad') { @('-StabilitySeconds', '900', '-SkipInteractions') } else { @('-StabilitySeconds', '20') }
+          $mode = if ('${{ matrix.perfil }}' -eq 'estabilidad') { @('-StabilitySeconds', '900', '-SkipInteractions', '-MixedStability') } else { @('-StabilitySeconds', '20') }
           & powershell.exe -NoProfile -NonInteractive -Sta -File ./scripts/Test-DesktopCloud.ps1 -Portable "$env:RUNNER_TEMP/guardian-desktop-corrected" -OutputDirectory "$env:RUNNER_TEMP/guardian-desktop-evidence" @mode
           if ($LASTEXITCODE) { throw "La validación de ejecución devolvió $LASTEXITCODE. Consulta el informe." }
+      - name: Graficar el consumo de RAM y CPU
+        if: always()
+        run: |
+          & powershell.exe -NoProfile -NonInteractive -File ./scripts/Plot-GuardianPerformance.ps1 -Directory "$env:RUNNER_TEMP/guardian-desktop-evidence"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Publicar evidencia de escritorio
         uses: actions/upload-artifact@v4
         if: always()
