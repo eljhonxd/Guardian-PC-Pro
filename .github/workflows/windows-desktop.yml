@@ -1,0 +1,38 @@
+name: Validar el escritorio de Guardian PC Pro 0.6.0
+
+on:
+  push:
+    branches: [guardian-0.6-validacion-final]
+    paths:
+      - .github/workflows/windows-desktop.yml
+      - scripts/Prepare-DesktopValidation.ps1
+      - scripts/Test-DesktopCloud.ps1
+      - scripts/GuardianDesktopNative.cs
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  desktop:
+    runs-on: windows-2025
+    timeout-minutes: 37
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar y comprobar el ZIP original
+        env:
+          ARTIFACT_READ_TOKEN: ${{ github.token }}
+        run: ./scripts/Prepare-DesktopValidation.ps1
+      - name: Ejecutar Guardian y examinar el escritorio
+        shell: pwsh
+        run: |
+          & powershell.exe -NoProfile -NonInteractive -Sta -File ./scripts/Test-DesktopCloud.ps1 -Portable "$env:RUNNER_TEMP/guardian-desktop-portable" -OutputDirectory "$env:RUNNER_TEMP/guardian-desktop-evidence"
+          if ($LASTEXITCODE) { throw "La validación de ejecución devolvió $LASTEXITCODE. Consulta el informe." }
+      - name: Publicar evidencia de escritorio
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: GuardianPCPro-0.6.0-validacion-grafica
+          path: ${{ runner.temp }}/guardian-desktop-evidence/
+          if-no-files-found: error
+          compression-level: 2
