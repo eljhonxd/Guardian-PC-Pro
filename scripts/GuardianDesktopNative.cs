@@ -115,6 +115,21 @@ public static class GuardianDesktopNative
             throw new InvalidOperationException("Windows no pudo pulsar la celda visible.");
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IoCounters
+    {
+        public ulong ReadOperations, WriteOperations, OtherOperations, ReadBytes, WriteBytes, OtherBytes;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetProcessIoCounters(IntPtr process, out IoCounters counters);
+
+    public static ulong[] ReadProcessIo(IntPtr process)
+    {
+        IoCounters counters;
+        return GetProcessIoCounters(process, out counters) ? new[] { counters.ReadBytes, counters.WriteBytes } : null;
+    }
+
     public static void EnablePerMonitorDpi()
     {
         SetProcessDpiAwarenessContext(new IntPtr(-4));

@@ -1,0 +1,48 @@
+name: Guardian PC Pro · Estabilidad prolongada
+
+on:
+  push:
+    branches: [guardian-0.6-auditoria-nube]
+    paths: [.github/workflows/windows-endurance.yml]
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  endurance:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - perfil: 1h
+            segundos: 3600
+          - perfil: 5h45
+            segundos: 20700
+    runs-on: windows-2025
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar el portable validado y verificar ambos SHA-256
+        env:
+          ARTIFACT_READ_TOKEN: ${{ github.token }}
+        run: ./scripts/Prepare-DesktopValidation.ps1
+      - name: Medir Guardian visible, minimizado y en pausa
+        shell: pwsh
+        run: |
+          & powershell.exe -NoProfile -NonInteractive -Sta -File ./scripts/Test-DesktopCloud.ps1 -Portable "$env:RUNNER_TEMP/guardian-desktop-portable" -OutputDirectory "$env:RUNNER_TEMP/guardian-desktop-evidence" -StabilitySeconds ${{ matrix.segundos }} -SkipInteractions -MixedStability
+          if ($LASTEXITCODE) { throw "La ejecución prolongada devolvió $LASTEXITCODE." }
+      - name: Crear gráficas con los datos medidos
+        if: always()
+        run: |
+          $directory = "$env:RUNNER_TEMP/guardian-desktop-evidence"
+          if ((Test-Path "$directory/rendimiento.csv") -and (Test-Path scripts/Plot-GuardianPerformance.ps1)) {
+            & powershell.exe -NoProfile -NonInteractive -File ./scripts/Plot-GuardianPerformance.ps1 -Directory $directory
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Guardian-estabilidad-${{ matrix.perfil }}
+          path: ${{ runner.temp }}/guardian-desktop-evidence/
+          if-no-files-found: error

@@ -1,7 +1,9 @@
 $ErrorActionPreference = 'Stop'
-$originalCommit = '4589c2a35b7e26126ca847e2f3df9857d5c5a9f3'
-$runId = 46093548233
-$artifactId = 15242199109
+param(
+    [string]$Commit = 'c467fa80325b1fd8f1d97dda462fab7bd7155e1b',
+    [long]$RunId = 46100342194,
+    [long]$ArtifactId = 15244748689
+)
 $artifactName = 'GuardianPCPro-win-x64'
 $evidence = New-Item -Type Directory -Force (Join-Path $env:RUNNER_TEMP 'guardian-desktop-evidence')
 $portableFolder = Join-Path $env:RUNNER_TEMP 'guardian-desktop-portable'
@@ -10,8 +12,8 @@ $token = ConvertTo-SecureString $env:ARTIFACT_READ_TOKEN -AsPlainText -Force
 $api = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY"
 $metadata = Invoke-RestMethod -Uri "$api/actions/artifacts/$artifactId" -Authentication Bearer -Token $token
 if ($metadata.expired -or $metadata.name -ne $artifactName -or
-    $metadata.workflow_run.head_sha -ne $originalCommit -or $metadata.workflow_run.id -ne $runId) {
-    throw 'El artefacto no corresponde al commit 4589c2a.'
+    $metadata.workflow_run.head_sha -ne $Commit -or $metadata.workflow_run.id -ne $runId) {
+    throw "El artefacto no corresponde al commit $Commit."
 }
 Invoke-WebRequest -Uri "$api/actions/artifacts/$artifactId/zip" -Authentication Bearer -Token $token -OutFile $download -MaximumRetryCount 3 -RetryIntervalSec 5
 $archiveHash = (Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -28,7 +30,7 @@ if ($line.Count -ne 1 -or $zipHash -ne [regex]::Match($line[0], $pattern).Groups
 }
 Expand-Archive -LiteralPath $zipFile -DestinationPath $portableFolder
 @{
-    commitAplicacion = $originalCommit; ejecucionOriginal = $runId; artefactoOriginal = $artifactId
+    commitAplicacion = $Commit; ejecucionOriginal = $runId; artefactoOriginal = $artifactId
     zipPortable = $zipName; sha256Portable = $zipHash; sha256Artefacto = $archiveHash
     verificacion = 'SHA-256 del artefacto y del ZIP comprobados antes de ejecutar'
 } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $evidence.FullName 'paquete-verificado.json')

@@ -1,7 +1,8 @@
 ﻿param(
     [Parameter(Mandatory)][string]$Portable,
     [Parameter(Mandatory)][string]$OutputDirectory,
-    [ValidateRange(20,900)][int]$StabilitySeconds = 900,
+    [ValidateRange(20,20700)][int]$StabilitySeconds = 900,
+    [switch]$MixedStability,
     [switch]$SkipInteractions
 )
 $ErrorActionPreference = 'Stop'
@@ -219,11 +220,31 @@ function Observe-Stability([int]$Duration) {
     $meter = [Diagnostics.Stopwatch]::StartNew()
     $previousTime = 0.0
     $previousCpu = $null
+    $phase = 'visible-activa'
+    $dataDirectory = Join-Path $env:LOCALAPPDATA 'GuardianPCPro'
     do {
         $script:appProcess.Refresh()
         if ($script:appProcess.HasExited) { throw "Guardian se cerró tras $([int]$meter.Elapsed.TotalSeconds) segundos." }
         $seconds = $meter.Elapsed.TotalSeconds
+        if ($MixedStability -and $script:captureAvailable) {
+            if ($phase -eq 'visible-activa' -and $seconds -ge $Duration / 3) {
+                [GuardianDesktopNative]::Show($script:mainHandle, 6)
+                [void](Wait-Until { [GuardianDesktopNative]::IsIconic($script:mainHandle) } 'No se minimizó.')
+                $phase = 'minimizada-activa'
+            }
+            if ($phase -eq 'minimizada-activa' -and $seconds -ge 2 * $Duration / 3) {
+                [GuardianDesktopNative]::Show($script:mainHandle, 9)
+                Focus-Window $script:mainHandle
+                Press-UiButton $script:main 'Pausar'
+                [void](Assert-Visible $script:main 'Reanudar' $controlType::Button)
+                $phase = 'visible-pausada'
+            }
+        }
         $cpu = $script:appProcess.TotalProcessorTime.TotalSeconds
+        $io = [GuardianDesktopNative]::ReadProcessIo($script:appProcess.Handle)
+        $db = Get-Item -LiteralPath (Join-Path $dataDirectory 'guardian.db') -ErrorAction SilentlyContinue
+        $wal = Get-Item -LiteralPath (Join-Path $dataDirectory 'guardian.db-wal') -ErrorAction SilentlyContinue
+        $shm = Get-Item -LiteralPath (Join-Path $dataDirectory 'guardian.db-shm') -ErrorAction SilentlyContinue
         $cpuPct = if ($null -ne $previousCpu) {
             [Math]::Round(100 * ($cpu - $previousCpu) / (($seconds - $previousTime) * $environment.procesadoresLogicos), 3)
         }
@@ -233,7 +254,13 @@ function Observe-Stability([int]$Duration) {
             ramMiB = [Math]::Round($script:appProcess.WorkingSet64 / 1MB, 2)
             privadaMiB = [Math]::Round($script:appProcess.PrivateMemorySize64 / 1MB, 2)
             hilos = $script:appProcess.Threads.Count; cpuAcumuladaSeg = [Math]::Round($cpu, 4)
-            cpuPctEquipo = $cpuPct; responde = $responds
+            cpuPctEquipo = $cpuPct; responde = $responds; escenario = $phase
+            identificadores = $script:appProcess.HandleCount
+            lecturaProcesoBytes = if ($null -ne $io) { $io[0] }
+            escrituraProcesoBytes = if ($null -ne $io) { $io[1] }
+            sqliteBytes = if ($db) { $db.Length } else { 0 }
+            walBytes = if ($wal) { $wal.Length } else { 0 }
+            shmBytes = if ($shm) { $shm.Length } else { 0 }
         })
         if (-not $responds) { throw "La ventana dejó de responder tras $([int]$seconds) segundos." }
         $previousTime = $seconds
@@ -242,6 +269,10 @@ function Observe-Stability([int]$Duration) {
             Start-Sleep -Milliseconds ([int][Math]::Ceiling(1000 * [Math]::Min(10, [Math]::Max(0.05, $Duration - $seconds))))
         }
     } while ($seconds -lt $Duration)
+    if ($MixedStability -and $script:captureAvailable) {
+        Press-UiButton $script:main 'Reanudar'
+        [void](Assert-Visible $script:main 'Pausar' $controlType::Button)
+    }
     "$($samples.Count) muestras durante $([Math]::Round($seconds, 1)) s. El proceso siguió vivo y respondió a Windows en cada muestra."
 }
 
@@ -460,8 +491,10 @@ try {
             [void](Assert-Visible $script:main 'Pausar' $controlType::Button)
             Add-Result 'Respuesta al terminar 15 minutos' 'PASA' 'UI Automation siguió identificando el control después de la última muestra.'
         }
+        $closeWatch = [Diagnostics.Stopwatch]::StartNew()
         [GuardianDesktopNative]::Close($script:mainHandle)
         if (-not $script:appProcess.WaitForExit(12000)) { throw 'Guardian no terminó tras solicitar cierre normal.' }
+        $startup.cierreMs = $closeWatch.ElapsedMilliseconds
         $startup.salida = $script:appProcess.ExitCode
         if ($startup.salida -ne 0) { throw "Guardian terminó con código $($startup.salida)." }
         Add-Result 'Cierre normal' 'PASA' 'El proceso terminó con código 0.'
@@ -497,7 +530,7 @@ finally {
     if ($samples.Count -gt 0) {
         $samples | Export-Csv -Encoding UTF8 -NoTypeInformation (Join-Path $OutputDirectory 'rendimiento.csv')
         $samples[-1].psobject.Properties | ForEach-Object { Write-Output "Última muestra $($_.Name) $($_.Value)" }
-        foreach ($metric in 'ramMiB','privadaMiB','hilos','cpuPctEquipo') {
+        foreach ($metric in 'ramMiB','privadaMiB','hilos','cpuPctEquipo','identificadores','sqliteBytes','walBytes') {
             $stats = $samples | Where-Object { $null -ne $_.$metric } | Measure-Object -Property $metric -Minimum -Maximum -Average
             Write-Output "Rendimiento $metric min=$($stats.Minimum) media=$($stats.Average) max=$($stats.Maximum)"
         }
