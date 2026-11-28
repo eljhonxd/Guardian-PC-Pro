@@ -314,6 +314,36 @@ function Invoke-ExtraDesktopAudit {
         if ((Get-Handle $script:main) -ne $script:mainHandle) { throw 'La activación cambió la ventana de origen.' }
         'El proceso original reapareció en Diagnóstico. El clic en el centro de notificaciones requiere otra prueba.'
     }
+    Run-Case 'Guardar, releer y desactivar la referencia TCP de una aplicación' {
+        Open-Section 'Aplicaciones vigiladas'
+        $row = Wait-Until {
+            $tables = $script:main.FindAll($scope::Descendants, [Windows.Automation.PropertyCondition]::new(
+                $elementType::ControlTypeProperty, $controlType::DataGrid))
+            foreach ($table in $tables) {
+                if (-not $table.Current.IsOffscreen -and ($cell = Find-Cell $table 'GuardianPCPro.exe')) { return $cell }
+            }
+        } 'La lista no mostró la aplicación vigilada.'
+        Select-GridRow $row
+        Expand-AuditPanel 'Ficha de la aplicación seleccionada'
+        Open-Detail 'Conexiones'
+        Expand-AuditPanel 'Referencia de destinos habituales'
+        Press-UiButton $script:main 'Cargar referencia'
+        [void](Wait-Until { Find-Cell $script:main 'Cada línea contiene una IP y su puerto' } 'El estado de la referencia no quedó visible.')
+        $fieldName = 'Destinos habituales. Una dirección IP y puerto por línea'
+        Set-Filter $script:main $fieldName '198.51.100.2:443'
+        Press-UiButton $script:main 'Guardar referencia'
+        [void](Wait-Until { Find-Cell $script:main '1 destinos en la referencia' } 'Guardian no guardó el destino sintético.')
+        Set-Filter $script:main $fieldName ''
+        Press-UiButton $script:main 'Cargar referencia'
+        $input = Assert-Visible $script:main $fieldName $controlType::Edit
+        $value = $input.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+        [void](Wait-Until { $value.Current.Value -eq '198.51.100.2:443' } 'El destino guardado no volvió a cargar.')
+        [void](Save-Png $script:main '26-referencia-tcp')
+        Set-Filter $script:main $fieldName ''
+        Press-UiButton $script:main 'Guardar referencia'
+        [void](Wait-Until { Find-Cell $script:main 'Referencia desactivada' } 'La referencia no se desactivó.')
+        'El destino es de documentación. Se guardó solo como texto, sin abrir conexiones.'
+    }
     Run-Case 'Activar y desactivar ETW de una aplicación vigilada desde la interfaz' {
         try {
             Set-EtwDuringAudit 'On'
