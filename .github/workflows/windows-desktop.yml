@@ -23,10 +23,28 @@ jobs:
         env:
           ARTIFACT_READ_TOKEN: ${{ github.token }}
         run: ./scripts/Prepare-DesktopValidation.ps1
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Preparar el portable con la corrección de arranque
+        shell: pwsh
+        run: |
+          ./scripts/Publish-Windows.ps1
+          $zip = 'artifacts/GuardianPCPro-Portable-x64.zip'
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ((Get-Content -LiteralPath 'artifacts/SHA256SUMS.txt') -ne "$hash  GuardianPCPro-Portable-x64.zip") {
+              throw 'No coincide el SHA-256 del portable corregido.'
+          }
+          Expand-Archive -LiteralPath $zip -DestinationPath "$env:RUNNER_TEMP/guardian-desktop-corrected"
+          [ordered]@{
+              commitAplicacion = $env:GITHUB_SHA
+              sha256Portable = $hash
+              origen = 'Publicación autocontenida del commit probado en Windows'
+          } | ConvertTo-Json | Set-Content -Encoding UTF8 "$env:RUNNER_TEMP/guardian-desktop-evidence/paquete-corregido.json"
       - name: Ejecutar Guardian y examinar el escritorio
         shell: pwsh
         run: |
-          & powershell.exe -NoProfile -NonInteractive -Sta -File ./scripts/Test-DesktopCloud.ps1 -Portable "$env:RUNNER_TEMP/guardian-desktop-portable" -OutputDirectory "$env:RUNNER_TEMP/guardian-desktop-evidence"
+          & powershell.exe -NoProfile -NonInteractive -Sta -File ./scripts/Test-DesktopCloud.ps1 -Portable "$env:RUNNER_TEMP/guardian-desktop-corrected" -OutputDirectory "$env:RUNNER_TEMP/guardian-desktop-evidence"
           if ($LASTEXITCODE) { throw "La validación de ejecución devolvió $LASTEXITCODE. Consulta el informe." }
       - name: Publicar evidencia de escritorio
         uses: actions/upload-artifact@v4

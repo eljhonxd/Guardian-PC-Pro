@@ -503,7 +503,7 @@
                     </StackPanel>
                     <TabControl Style="{StaticResource DetailTabs}">
                         <TabItem Header="Fuentes" Style="{StaticResource DetailTab}">
-                    <DataGrid ItemsSource="{Binding SensorDiagnostics}" RowHeight="Auto" MinRowHeight="40">
+                    <DataGrid ItemsSource="{Binding SensorDiagnostics}" RowHeight="NaN" MinRowHeight="40">
                         <DataGrid.Resources>
                             <Style x:Key="DiagnosticText" TargetType="TextBlock">
                                 <Setter Property="TextWrapping" Value="Wrap"/>

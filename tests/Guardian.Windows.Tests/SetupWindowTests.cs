@@ -1,4 +1,14 @@
+using System.IO;
 using System.Windows.Controls;
+using System.Windows.Threading;
+using Guardian.FileMonitor;
+using Guardian.Infrastructure;
+using Guardian.Network;
+using Guardian.Processes;
+using Guardian.RemoteAccess;
+using Guardian.Storage;
+using Guardian.ThreatDetection;
+using Guardian.Windows;
 using Guardian.Core;
 using Guardian.UI;
 
@@ -7,7 +17,7 @@ namespace Guardian.Windows.Tests;
 public sealed class SetupWindowTests
 {
     [Fact]
-    public async Task SetupCanLoadItsCompiledViewsAndThemesOnAnStaThread()
+    public async Task DesktopWindowsLoadCompiledViewsAndThemesOnAnStaThread()
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
@@ -25,6 +35,20 @@ public sealed class SetupWindowTests
                 Assert.Equal("Tu equipo, tus datos", Assert.IsType<TextBlock>(window.FindName("StepTitle")).Text);
                 Assert.Null(window.Choices);
                 window.Close();
+
+                var store = new LocalStore(Path.Combine(Path.GetTempPath(), "guardian-unused.db"));
+                var monitor = new MonitoringSession(new ProcessSensor(), new NetworkSensor(), new ResourceSensor(),
+                    store, new SustainedCpuRule());
+                using var folders = new FolderMonitor();
+                using var sources = new AdvancedEventSources();
+                using var model = new MainViewModel(store, monitor, folders, new WindowsEventSources(), new SystemInventory(),
+                    new FolderAudit(), new RemoteSessions(), new ApplicationFirewall(), new KernelActivity(), sources,
+                    new SelfPerformance(), new BackgroundInventory());
+                var main = new MainWindow(model);
+                var diagnostics = Assert.IsType<TabItem>(main.FindName("DiagnosticsTab"));
+                Assert.IsType<DockPanel>(diagnostics.Content);
+                main.Close();
+                Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
                 app.Shutdown();
                 completion.SetResult();
             }
