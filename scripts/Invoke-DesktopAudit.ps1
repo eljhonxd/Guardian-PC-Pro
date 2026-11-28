@@ -135,8 +135,11 @@ function Invoke-ExtraDesktopAudit {
         Press-UiButton $script:main 'Exportar'
         Set-LocalFileDialog $file
         [void](Wait-Until { Test-Path -LiteralPath $file } 'No se escribió el historial exportado.')
-        $entries = @(Get-Content -LiteralPath $file -Raw | ConvertFrom-Json)
-        if ($entries.Count -eq 0 -or @($entries | Where-Object Title -ne 'Renombrado').Count) { throw 'El archivo exportado no respetó el filtro.' }
+        $entries = ConvertFrom-Json -InputObject (Get-Content -LiteralPath $file -Raw)
+        $wrong = @($entries | Where-Object { $_.Title -ne 'Renombrado' })
+        if (-not $entries -or $wrong.Count) {
+            throw "La exportación devolvió $(@($entries).Count) registros y $($wrong.Count) fuera del filtro."
+        }
         Press-UiButton $script:main 'Eliminar historial'
         $cancel = Wait-Until { Window-DialogHandle $script:mainHandle } 'No apareció la confirmación de eliminación.'
         $dialog = $elementType::FromHandle($cancel)
