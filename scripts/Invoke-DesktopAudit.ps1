@@ -26,6 +26,11 @@
     }
 }
 
+function Expand-AuditPanel([string]$Name) {
+    $panel = Assert-Visible $script:main $Name
+    $panel.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+}
+
 function Measure-DisplayCoverage {
     $available = [GuardianDesktopNative]::AvailableResolutions()
     $initial = [Windows.Forms.Screen]::PrimaryScreen.Bounds

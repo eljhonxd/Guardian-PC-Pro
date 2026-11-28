@@ -1,6 +1,7 @@
-param([Parameter(Mandatory)][string]$Portable, [Parameter(Mandatory)][string]$OutputDirectory)
+﻿param([Parameter(Mandatory)][string]$Portable, [Parameter(Mandatory)][string]$OutputDirectory)
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
+Add-Type -Path (Join-Path $PSScriptRoot 'GuardianDesktopNative.cs') -ReferencedAssemblies System.Drawing.dll,System.Windows.Forms.dll
 $exe = Join-Path $Portable 'GuardianPCPro.exe'
 $db = Join-Path $env:LOCALAPPDATA 'GuardianPCPro/guardian.db'
 $report = [ordered]@{ reaperturas=0; cierreInesperado=$false; cierreFinal=$null; tcpNoLocalEnMuestras=$null; errores=@() }
@@ -13,15 +14,21 @@ function Start-Verified {
         do {
             $instance.Refresh()
             if ($instance.HasExited) { throw "Guardian terminó con código $($instance.ExitCode)." }
-            if ($instance.MainWindowHandle -ne [IntPtr]::Zero) {
-                $view = [Windows.Automation.AutomationElement]::FromHandle($instance.MainWindowHandle)
+            $handle = [GuardianDesktopNative]::FindVisibleWindow($instance.Id, 'Guardian PC Pro')
+            if ($handle -ne [IntPtr]::Zero) {
+                $view = [Windows.Automation.AutomationElement]::FromHandle($handle)
                 $condition = [Windows.Automation.PropertyCondition]::new(
                     [Windows.Automation.AutomationElement]::NameProperty, 'Monitorización activa')
                 if ($view.FindFirst([Windows.Automation.TreeScope]::Descendants,$condition)) { return $instance }
             }
             Start-Sleep -Milliseconds 250
         } while ($timer.Elapsed.TotalSeconds -lt 35)
-        throw 'La monitorización no volvió al abrir el programa.'
+        $titles = [GuardianDesktopNative]::VisibleWindowTitles($instance.Id) -join ' | '
+        $visible = if ($view) {
+            @($view.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) |
+                ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -First 22) -join ' | '
+        }
+        throw "La monitorización no volvió al abrir el programa. Ventanas: $titles. Interfaz: $visible"
     }
     catch {
         if (-not $instance.HasExited) { [void]$instance.CloseMainWindow() }
@@ -39,8 +46,8 @@ try {
     $report.reaperturas++
     $count = 0
     for ($i = 0; $i -lt 6; $i++) {
-        $connections = @(Get-NetTCPConnection -OwningProcess $app.Id -ErrorAction SilentlyContinue |
-            Where-Object { $_.State -eq 'Established' -and $_.RemoteAddress -notin @('127.0.0.1','::1','::ffff:127.0.0.1') })
+        $connections = @(Get-NetTCPConnection -ErrorAction Stop |
+            Where-Object { $_.OwningProcess -eq $app.Id -and $_.State -eq 'Established' -and $_.RemoteAddress -notin @('127.0.0.1','::1','::ffff:127.0.0.1') })
         $count += $connections.Count
         Start-Sleep -Seconds 2
     }
