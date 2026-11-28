@@ -115,7 +115,7 @@
                             <DataGridTextColumn Header="Inicio" Binding="{Binding StartedUtc.LocalDateTime, Mode=OneWay, StringFormat={}{0:g}, TargetNullValue=—}" Width="142"/>
                             <DataGridTextColumn Header="CPU %" Binding="{Binding CpuPercent, Mode=OneWay, StringFormat={}{0:N1}, TargetNullValue=—}" Width="73"/>
                             <DataGridTextColumn Header="RAM MiB" SortMemberPath="MemoryBytes" Binding="{Binding MemoryMiB, Mode=OneWay, TargetNullValue=—}" Width="90"/>
-                            <DataGridTextColumn Header="Ruta" Binding="{Binding Executable, Mode=OneWay, TargetNullValue=—}" Width="*"/>
+                            <DataGridTextColumn Header="Ruta" ElementStyle="{StaticResource ClippedTableText}" Binding="{Binding Executable, Mode=OneWay, TargetNullValue=—}" Width="*"/>
                         </DataGrid.Columns>
                     </ui:SnapshotGrid>
                 </DockPanel>
@@ -134,8 +134,8 @@
                             <DataGridTextColumn Header="Aplicación" Binding="{Binding Application, Mode=OneWay, TargetNullValue=—}" Width="132"/>
                             <DataGridTextColumn Header="PID" Binding="{Binding Pid, Mode=OneWay, TargetNullValue=—}" Width="65"/>
                             <DataGridTextColumn Header="Protocolo" Binding="{Binding Protocol, Mode=OneWay, TargetNullValue=—}" Width="80"/>
-                            <DataGridTextColumn Header="Extremo local" Binding="{Binding LocalEndpoint, Mode=OneWay, TargetNullValue=—}" Width="165"/>
-                            <DataGridTextColumn Header="Extremo remoto" Binding="{Binding RemoteEndpoint, Mode=OneWay, TargetNullValue=—}" Width="*"/>
+                            <DataGridTextColumn Header="Extremo local" ElementStyle="{StaticResource ClippedTableText}" Binding="{Binding LocalEndpoint, Mode=OneWay, TargetNullValue=—}" Width="165"/>
+                            <DataGridTextColumn Header="Extremo remoto" ElementStyle="{StaticResource ClippedTableText}" Binding="{Binding RemoteEndpoint, Mode=OneWay, TargetNullValue=—}" Width="*"/>
                             <DataGridTextColumn Header="Estado TCP" Binding="{Binding State, Mode=OneWay, TargetNullValue=—}" Width="130"/>
                         </DataGrid.Columns>
                     </ui:SnapshotGrid>
@@ -170,7 +170,7 @@
                             <DataGridTextColumn Header="Ruta relativa" Binding="{Binding RelativePath, Mode=OneWay}" Width="*"/>
                             <DataGridTextColumn Header="Operación" Binding="{Binding Operation, Mode=OneWay}" Width="154"/>
                             <DataGridTextColumn Header="PID" Binding="{Binding Pid, Mode=OneWay, TargetNullValue=—}" Width="65"/>
-                            <DataGridTextColumn Header="Imagen según 4663" Binding="{Binding ImagePath, Mode=OneWay, TargetNullValue=—}" Width="190"/>
+                            <DataGridTextColumn Header="Imagen según 4663" ElementStyle="{StaticResource ClippedTableText}" Binding="{Binding ImagePath, Mode=OneWay, TargetNullValue=—}" Width="190"/>
                             <DataGridTextColumn Header="Conexiones de muestra cercana" Binding="{Binding ConcurrentEndpoints, Mode=OneWay, TargetNullValue=—}" Width="185"/>
                         </DataGrid.Columns>
                     </DataGrid>
@@ -182,7 +182,7 @@
                             <DataGridTextColumn Header="Fecha" Binding="{Binding ObservedUtc.LocalDateTime, Mode=OneWay, StringFormat={}{0:g}}" Width="135"/>
                             <DataGridTextColumn Header="Ruta relativa" Binding="{Binding RelativePath, Mode=OneWay}" Width="*"/>
                             <DataGridTextColumn Header="PID" Binding="{Binding Pid, Mode=OneWay, TargetNullValue=—}" Width="65"/>
-                            <DataGridTextColumn Header="Imagen según 4663" Binding="{Binding ImagePath, Mode=OneWay, TargetNullValue=—}" Width="190"/>
+                            <DataGridTextColumn Header="Imagen según 4663" ElementStyle="{StaticResource ClippedTableText}" Binding="{Binding ImagePath, Mode=OneWay, TargetNullValue=—}" Width="190"/>
                             <DataGridTextColumn Header="Conexiones de muestra cercana" Binding="{Binding ConcurrentEndpoints, Mode=OneWay, TargetNullValue=—}" Width="185"/>
                         </DataGrid.Columns>
                     </DataGrid>
@@ -234,9 +234,9 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Fecha" Binding="{Binding ObservedUtc.LocalDateTime, Mode=OneWay, StringFormat={}{0:g}, TargetNullValue=—}" Width="142"/>
                             <DataGridTextColumn Header="Actividad" Binding="{Binding Title, Mode=OneWay, TargetNullValue=—}" Width="190"/>
-                            <DataGridTextColumn Header="Aplicación o cuenta" Binding="{Binding Application, Mode=OneWay, TargetNullValue=—}" Width="154"/>
+                            <DataGridTextColumn Header="Aplicación o cuenta" ElementStyle="{StaticResource ClippedTableText}" Binding="{Binding Application, Mode=OneWay, TargetNullValue=—}" Width="154"/>
                             <DataGridTextColumn Header="Fuente" Binding="{Binding Source, Mode=OneWay, TargetNullValue=—}" Width="145"/>
-                            <DataGridTextColumn Header="Evidencia" Binding="{Binding Evidence, Mode=OneWay, TargetNullValue=—}" Width="*"/>
+                            <DataGridTextColumn Header="Evidencia" ElementStyle="{StaticResource ClippedTableText}" Binding="{Binding Evidence, Mode=OneWay, TargetNullValue=—}" Width="*"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>
@@ -263,9 +263,9 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Fecha" Binding="{Binding ObservedUtc.LocalDateTime, Mode=OneWay, StringFormat={}{0:g}, TargetNullValue=—}" Width="142"/>
                             <DataGridTextColumn Header="Actividad" Binding="{Binding Title, Mode=OneWay, TargetNullValue=—}" Width="190"/>
-                            <DataGridTextColumn Header="Aplicación o cuenta" Binding="{Binding Application, Mode=OneWay, TargetNullValue=—}" Width="154"/>
+                            <DataGridTextColumn Header="Aplicación o cuenta" ElementStyle="{StaticResource ClippedTableText}" Binding="{Binding Application, Mode=OneWay, TargetNullValue=—}" Width="154"/>
                             <DataGridTextColumn Header="Fuente" Binding="{Binding Source, Mode=OneWay, TargetNullValue=—}" Width="145"/>
-                            <DataGridTextColumn Header="Evidencia" Binding="{Binding Evidence, Mode=OneWay, TargetNullValue=—}" Width="*"/>
+                            <DataGridTextColumn Header="Evidencia" ElementStyle="{StaticResource ClippedTableText}" Binding="{Binding Evidence, Mode=OneWay, TargetNullValue=—}" Width="*"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>
@@ -303,7 +303,7 @@
                     <DataGrid ItemsSource="{Binding StartupItems}">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Nombre" Binding="{Binding Name, Mode=OneWay, TargetNullValue=—}" Width="190"/>
-                            <DataGridTextColumn Header="Comando o acceso directo" Binding="{Binding Command, Mode=OneWay, TargetNullValue=—}" Width="*"/>
+                            <DataGridTextColumn Header="Comando o acceso directo" ElementStyle="{StaticResource ClippedTableText}" Binding="{Binding Command, Mode=OneWay, TargetNullValue=—}" Width="*"/>
                             <DataGridTextColumn Header="Fuente" Binding="{Binding Source, Mode=OneWay, TargetNullValue=—}" Width="210"/>
                         </DataGrid.Columns>
                     </DataGrid>
@@ -409,9 +409,9 @@
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Fecha" Binding="{Binding ObservedUtc.LocalDateTime, Mode=OneWay, StringFormat={}{0:g}, TargetNullValue=—}" Width="142"/>
                                 <DataGridTextColumn Header="Actividad" Binding="{Binding Title, Mode=OneWay, TargetNullValue=—}" Width="190"/>
-                                <DataGridTextColumn Header="Aplicación o cuenta" Binding="{Binding Application, Mode=OneWay, TargetNullValue=—}" Width="154"/>
+                                <DataGridTextColumn Header="Aplicación o cuenta" ElementStyle="{StaticResource ClippedTableText}" Binding="{Binding Application, Mode=OneWay, TargetNullValue=—}" Width="154"/>
                                 <DataGridTextColumn Header="Fuente" Binding="{Binding Source, Mode=OneWay, TargetNullValue=—}" Width="145"/>
-                                <DataGridTextColumn Header="Evidencia" Binding="{Binding Evidence, Mode=OneWay, TargetNullValue=—}" Width="*"/>
+                                <DataGridTextColumn Header="Evidencia" ElementStyle="{StaticResource ClippedTableText}" Binding="{Binding Evidence, Mode=OneWay, TargetNullValue=—}" Width="*"/>
                                 <DataGridTextColumn Header="Revisado" Binding="{Binding Reviewed, Mode=OneWay, TargetNullValue=—}" Width="78"/>
                             </DataGrid.Columns>
                         </DataGrid>
@@ -759,7 +759,7 @@
                                     <DataGridTextColumn Header="Hora" Binding="{Binding Time.LocalDateTime, Mode=OneWay, TargetNullValue=—}" Width="145"/>
                                     <DataGridTextColumn Header="PID" Binding="{Binding Pid, Mode=OneWay, TargetNullValue=—}" Width="62"/>
                                     <DataGridTextColumn Header="Instancia Sysmon" Binding="{Binding ProcessGuid, Mode=OneWay, TargetNullValue=—}" Width="165"/>
-                                    <DataGridTextColumn Header="Evidencia" Binding="{Binding Evidence, Mode=OneWay, TargetNullValue=—}" Width="*"/>
+                                    <DataGridTextColumn Header="Evidencia" ElementStyle="{StaticResource ClippedTableText}" Binding="{Binding Evidence, Mode=OneWay, TargetNullValue=—}" Width="*"/>
                                     </DataGrid.Columns>
                                     </DataGrid>
                                     </DockPanel>
@@ -775,7 +775,7 @@
                             <DataGridTextColumn Header="RAM MiB" Binding="{Binding MemoryMiB, Mode=OneWay, StringFormat={}{0:N1}, TargetNullValue=—}" Width="80"/>
                             <DataGridTextColumn Header="Pico MiB" Binding="{Binding PeakMiB, Mode=OneWay, StringFormat={}{0:N1}, TargetNullValue=—}" Width="80"/>
                             <DataGridTextColumn Header="Extremos remotos" Binding="{Binding RemoteEndpoints, Mode=OneWay, TargetNullValue=—}" Width="*"/>
-                            <DataGridTextColumn Header="Ruta" Binding="{Binding Executable, Mode=OneWay, TargetNullValue=—}" Width="180"/>
+                            <DataGridTextColumn Header="Ruta" ElementStyle="{StaticResource ClippedTableText}" Binding="{Binding Executable, Mode=OneWay, TargetNullValue=—}" Width="180"/>
                         </DataGrid.Columns>
                     </ui:SnapshotGrid>
                 </DockPanel>
