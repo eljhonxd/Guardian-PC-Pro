@@ -7,8 +7,17 @@
             $container = Find-Control $dialog '' $null '1148' -Visible
             if ($container) { $field = Find-Control $container '' $controlType::Edit -Visible }
         }
-        if (-not $field) { throw 'No apareció el campo de nombre de archivo.' }
-        $field.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($Path)
+        if ($field) {
+            $field.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($Path)
+        }
+        else {
+            # The common dialog can omit the editable child in its UIA control tree.
+            # Use its English File name accelerator in the en-US GitHub runner.
+            [Windows.Forms.Clipboard]::SetText($Path)
+            [Windows.Forms.SendKeys]::SendWait('%n')
+            [Windows.Forms.SendKeys]::SendWait('^a')
+            [Windows.Forms.SendKeys]::SendWait('^v')
+        }
         Confirm-Dialog $handle @('Open','Abrir','Save','Guardar')
         [void](Wait-Until { -not [GuardianDesktopNative]::IsForeground($handle) } 'El selector no confirmó el archivo.')
     }
@@ -117,7 +126,7 @@ function Invoke-ExtraDesktopAudit {
         Set-Filter $script:main 'Buscar por aplicación o actividad' 'Renombrado'
         Press-UiButton $script:main 'Filtrar'
         [void](Wait-Until { Find-Cell $script:main 'Renombrado' } 'No apareció el registro sintético.')
-        $file = Join-Path $fixture 'historial-auditoria.json'
+        $file = Join-Path $env:RUNNER_TEMP 'historial-auditoria.json'
         Press-UiButton $script:main 'Exportar'
         Set-LocalFileDialog $file
         [void](Wait-Until { Test-Path -LiteralPath $file } 'No se escribió el historial exportado.')
@@ -141,7 +150,7 @@ function Invoke-ExtraDesktopAudit {
     Run-Case 'Diagnóstico JSON local sin los datos de prueba' {
         Open-Section 'Diagnóstico de sensores'
         Press-UiButton $script:main 'Comprobar este equipo'
-        $file = Join-Path $fixture 'diagnostico-auditoria.json'
+        $file = Join-Path $env:RUNNER_TEMP 'diagnostico-auditoria.json'
         Press-UiButton $script:main 'Exportar diagnóstico'
         Set-LocalFileDialog $file
         [void](Wait-Until { Test-Path -LiteralPath $file } 'No se escribió el informe local.')
