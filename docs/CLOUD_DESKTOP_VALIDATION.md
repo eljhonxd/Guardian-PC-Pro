@@ -17,6 +17,7 @@ Los artefactos de cada ejecución identifican el commit y el SHA-256 de la distr
 
 - El escritorio Windows Server 2025 expuso 1024 × 768 a 96 DPI. La prueba consulta las resoluciones disponibles, cambia solo los modos aceptados durante la sesión y restaura el modo original. La fluidez manual, DPI superiores, Narrador y el comportamiento de los materiales en Windows 11 siguen en la lista de aceptación.
 - La ruta de ejecutable aparecía cortada sin indicación en las tablas estrechas. El texto largo ahora muestra puntos suspensivos y su valor completo se puede consultar con la ayuda emergente. La ventana WPF extiende el marco DWM y conserva el fondo temático si falla la API. Se publican comparaciones con capturas del binario anterior.
+- A 1024 × 768, la evidencia del historial ocupaba apenas el ancho de su encabezado. Se añadió un mínimo de 160 unidades que se puede recorrer horizontalmente y rótulos «Desde» y «Hasta» para el intervalo de fechas.
 - El instalador registraba el URI, pero Windows añadía una barra final al pasarlo al ejecutable. La aplicación ahora admite esa forma para las dos rutas fijas y sigue rechazando rutas adicionales y consultas. Se añadió una regresión.
 - Los informes distinguen activación del protocolo, bandeja y el clic en una notificación nativa del centro de Windows. La prueba de aislamiento, el informe de seguridad y la matriz de 34 requisitos acompañan a las pruebas de ejecución por commit.
 

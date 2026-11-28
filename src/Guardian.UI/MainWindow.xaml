@@ -386,8 +386,14 @@
                         <WrapPanel Margin="0,0,0,10">
                             <TextBox Width="290" Margin="0,0,8,0" AutomationProperties.Name="Buscar por aplicación o actividad" ToolTip="Buscar por aplicación o actividad" Text="{Binding HistoryFilter, UpdateSourceTrigger=PropertyChanged}"/>
                             <ComboBox Width="136" Margin="0,0,8,0" ItemsSource="{Binding Severities}" SelectedItem="{Binding SeverityFilter}" AutomationProperties.Name="Gravedad"/>
-                            <DatePicker Width="132" Margin="0,0,8,0" SelectedDate="{Binding HistoryFrom}" ToolTip="Fecha inicial" AutomationProperties.Name="Fecha inicial"/>
-                            <DatePicker Width="132" Margin="0,0,8,0" SelectedDate="{Binding HistoryTo}" ToolTip="Fecha final inclusive" AutomationProperties.Name="Fecha final inclusive"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
+                                <TextBlock Text="Desde" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <DatePicker Width="132" SelectedDate="{Binding HistoryFrom}" ToolTip="Fecha inicial" AutomationProperties.Name="Fecha inicial"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
+                                <TextBlock Text="Hasta" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <DatePicker Width="132" SelectedDate="{Binding HistoryTo}" ToolTip="Fecha final inclusive" AutomationProperties.Name="Fecha final inclusive"/>
+                            </StackPanel>
                             <Button Content="Filtrar" Command="{Binding SearchHistoryCommand}"/>
                         </WrapPanel>
                         <WrapPanel Margin="0,0,0,10">
@@ -411,7 +417,7 @@
                                 <DataGridTextColumn Header="Actividad" Binding="{Binding Title, Mode=OneWay, TargetNullValue=—}" Width="190"/>
                                 <DataGridTextColumn Header="Aplicación o cuenta" ElementStyle="{StaticResource ClippedTableText}" Binding="{Binding Application, Mode=OneWay, TargetNullValue=—}" Width="154"/>
                                 <DataGridTextColumn Header="Fuente" Binding="{Binding Source, Mode=OneWay, TargetNullValue=—}" Width="145"/>
-                                <DataGridTextColumn Header="Evidencia" ElementStyle="{StaticResource ClippedTableText}" Binding="{Binding Evidence, Mode=OneWay, TargetNullValue=—}" Width="*"/>
+                                <DataGridTextColumn Header="Evidencia" ElementStyle="{StaticResource ClippedTableText}" Binding="{Binding Evidence, Mode=OneWay, TargetNullValue=—}" Width="*" MinWidth="160"/>
                                 <DataGridTextColumn Header="Revisado" Binding="{Binding Reviewed, Mode=OneWay, TargetNullValue=—}" Width="78"/>
                             </DataGrid.Columns>
                         </DataGrid>
