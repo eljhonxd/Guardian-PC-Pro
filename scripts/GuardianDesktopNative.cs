@@ -72,6 +72,21 @@ public static class GuardianDesktopNative
         return active != owner && process == expectedPid ? active : IntPtr.Zero;
     }
 
+    [DllImport("user32.dll")] private static extern IntPtr GetDlgItem(IntPtr dialog, int id);
+
+    public static void AcceptDialog(IntPtr dialog, int expectedPid)
+    {
+        uint process;
+        GetWindowThreadProcessId(dialog, out process);
+        if (process != expectedPid || !IsForeground(dialog))
+            throw new InvalidOperationException("El diálogo de Guardian no está en primer plano.");
+        IntPtr ok = GetDlgItem(dialog, 1);
+        bool queued = ok == IntPtr.Zero
+            ? PostMessage(dialog, 0x0111, new IntPtr(1), IntPtr.Zero)
+            : PostMessage(ok, 0x00F5, IntPtr.Zero, IntPtr.Zero);
+        if (!queued) throw new InvalidOperationException("El diálogo de Guardian no recibió la confirmación.");
+    }
+
     public static void EnablePerMonitorDpi()
     {
         SetProcessDpiAwarenessContext(new IntPtr(-4));

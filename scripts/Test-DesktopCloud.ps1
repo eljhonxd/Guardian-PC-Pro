@@ -16,7 +16,6 @@ $script:appProcess = $null
 $script:mainHandle = [IntPtr]::Zero
 $script:captureAvailable = $false
 $launchTime = Get-Date
-$root = [Windows.Automation.AutomationElement]::RootElement
 $elementType = [Windows.Automation.AutomationElement]
 $controlType = [Windows.Automation.ControlType]
 $scope = [Windows.Automation.TreeScope]
@@ -168,33 +167,44 @@ function Window-DialogHandle([IntPtr]$Owner) {
     if ($handle -ne [IntPtr]::Zero) { return $handle }
 }
 
-function Choose-LocalPath([string]$Button, [string]$Path) {
-    Press-UiButton $script:main $Button
-    $dialogHandle = Wait-Until { Window-DialogHandle $script:mainHandle } 'El selector de Windows no apareció.'
-    $dialog = $elementType::FromHandle($dialogHandle)
-    $filename = Find-Control $dialog '' $controlType::Edit '1001' -Visible
-    if (-not $filename) {
-        $hostField = Find-Control $dialog '' $null '1148' -Visible
-        if ($hostField) { $filename = Find-Control $hostField '' $controlType::Edit -Visible }
+function Confirm-Dialog([IntPtr]$Handle, [string[]]$Names) {
+    $dialog = $elementType::FromHandle($Handle)
+    foreach ($name in $Names) {
+        $accept = Find-Control $dialog $name $controlType::Button -Visible
+        if ($accept) {
+            $accept.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+            return
+        }
     }
-    if ($filename) {
-        $value = $filename.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
-        $value.SetValue($Path)
-        $accept = Find-Control $dialog '' $controlType::Button '1' -Visible
-        if (-not $accept) { throw 'El selector no expuso su botón de aceptar.' }
-        $accept.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-    }
-    else {
+    [GuardianDesktopNative]::AcceptDialog($Handle, $script:appProcess.Id)
+}
+
+function Choose-Folder([string]$Path) {
+    Press-UiButton $script:main 'Seleccionar carpeta'
+    $handle = Wait-Until { Window-DialogHandle $script:mainHandle } 'El selector de carpetas de Windows no apareció.'
+    try {
+        # Navigate to the directory before using Select Folder, as in Explorer.
         [Windows.Forms.Clipboard]::SetText($Path)
         [Windows.Forms.SendKeys]::SendWait('^l')
         [Windows.Forms.SendKeys]::SendWait('^v')
         [Windows.Forms.SendKeys]::SendWait('{ENTER}')
         Start-Sleep -Milliseconds 500
-        $accept = Find-Control $dialog '' $controlType::Button '1' -Visible
-        if (-not $accept) { throw 'El selector no expuso su botón de aceptar.' }
-        $accept.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+        if (Window-DialogHandle $script:mainHandle) {
+            Confirm-Dialog $handle @('Select Folder','Seleccionar carpeta','OK','Aceptar')
+        }
+        [void](Wait-Until { -not (Window-DialogHandle $script:mainHandle) } 'El selector no se cerró al confirmar la ruta.')
     }
-    [void](Wait-Until { -not (Window-DialogHandle $script:mainHandle) } 'El selector no se cerró al confirmar la ruta.')
+    finally {
+        if ([GuardianDesktopNative]::IsForeground($handle)) { [Windows.Forms.SendKeys]::SendWait('{ESC}') }
+    }
+}
+
+function Select-GridRow($Cell) {
+    $walker = [Windows.Automation.TreeWalker]::ControlViewWalker
+    $row = $Cell
+    while ($row -and $row.Current.ControlType -ne $controlType::DataItem) { $row = $walker.GetParent($row) }
+    if (-not $row) { throw 'La tabla no expone la fila para seleccionar.' }
+    $row.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
 }
 
 function Observe-Stability([int]$Duration) {
@@ -318,29 +328,38 @@ try {
                 finally { $loopServer.Dispose(); $loopClient.Dispose(); $listener.Stop() }
             }
             Run-Case 'Ficha de una aplicación vigilada' {
+                Open-Section 'Procesos'
+                Set-Filter $script:main 'Buscar por nombre, PID o ruta' ([string]$script:appProcess.Id)
+                $own = Wait-Until { Find-Cell $script:main 'GuardianPCPro' } 'El proceso propio no apareció.'
+                Select-GridRow $own
+                Press-UiButton $script:main 'Vigilar proceso'
+                [void](Wait-Until { Find-Cell $script:main 'Aplicación guardada:' } 'No se guardó la aplicación seleccionada.')
                 Open-Section 'Aplicaciones vigiladas'
-                Choose-LocalPath 'Añadir ejecutable' (Join-Path $Portable 'GuardianPCPro.exe')
                 $row = Wait-Until { Find-Cell $script:main 'GuardianPCPro.exe' } 'El ejecutable elegido no apareció.' 20
-                [void](Save-Png $script:main '05-aplicaciones-vigiladas')
-                $walker = [Windows.Automation.TreeWalker]::ControlViewWalker
-                while ($row -and $row.Current.ControlType -ne $controlType::DataItem) { $row = $walker.GetParent($row) }
-                if ($row) { $row.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select() }
+                Select-GridRow $row
                 $expander = Assert-Visible $script:main 'Ficha de la aplicación seleccionada'
                 $expander.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
                 Open-Detail 'Conexiones'
                 [void](Assert-Visible $script:main 'Referencia de destinos habituales')
             }
+            Run-Case 'Captura de aplicaciones vigiladas' {
+                Open-Section 'Aplicaciones vigiladas'
+                [void](Save-Png $script:main '05-aplicaciones-vigiladas')
+            }
             Run-Case 'Monitor de archivos y carpeta sintética' {
                 Open-Section 'Monitor de archivos'
-                Choose-LocalPath 'Seleccionar carpeta' $fixture
+                Choose-Folder $fixture
                 [void](Wait-Until { Find-Cell $script:main 'GuardianFixture-Cloud' } 'La carpeta no apareció en el ámbito.' 15)
                 [void](Wait-Until { Find-Cell $script:main 'Carpetas activas: 1.' } 'El monitor no activó la carpeta.' 15)
                 Set-Content -LiteralPath (Join-Path $fixture 'muestra.txt') -Value 'Prueba local inofensiva de Guardian.'
                 Rename-Item -LiteralPath (Join-Path $fixture 'muestra.txt') -NewName 'muestra.prueba'
-                [void](Save-Png $script:main '06-monitor-archivos')
                 Press-UiButton $script:main 'Abrir historial'
                 [void](Assert-Visible $script:main 'Buscar por aplicación o actividad' $controlType::Edit)
                 [void](Wait-Until { Find-Cell $script:main 'Renombrado' } 'El historial no mostró el renombrado sintético.' 25)
+            }
+            Run-Case 'Captura del monitor de archivos' {
+                Open-Section 'Monitor de archivos'
+                [void](Save-Png $script:main '06-monitor-archivos')
             }
             Run-Case 'Pantalla de detección y control seguro' {
                 Open-Section 'Detección de amenazas'
@@ -363,10 +382,14 @@ try {
                 [void](Save-Png $script:main '09-diagnostico')
                 Open-Detail 'Pruebas sintéticas'
                 Press-UiButton $script:main 'Iniciar pruebas'
-                [void](Wait-Until {
+                $confirmation = Wait-Until { Window-DialogHandle $script:mainHandle } 'No apareció la confirmación de la prueba sintética.'
+                Confirm-Dialog $confirmation @('OK','Aceptar')
+                $result = Wait-Until {
                     Find-Cell $script:main 'señales sintéticas comprobadas.'
-                } 'Las pruebas sintéticas no terminaron.' 45)
+                } 'Las pruebas sintéticas no terminaron.' 45
                 [void](Save-Png $script:main '13-diagnostico-sintetico')
+                if ($result.Current.Name -notlike '4 de 4*') { throw $result.Current.Name }
+                $result.Current.Name
             }
             Run-Case 'Configuración y conmutación de temas' {
                 Open-Section 'Configuración'
