@@ -10,7 +10,13 @@ public static class AntivirusHealth
     public static SensorResult<string> Read()
     {
         const string source = "Centro de seguridad de Windows";
-        int result = WscGetSecurityProviderHealth(AntivirusProvider, out int health);
+        int result, health;
+        try { result = WscGetSecurityProviderHealth(AntivirusProvider, out health); }
+        catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return new("Sensor no disponible", SensorState.Unavailable, source,
+                "Esta edición de Windows no ofrece la API del Centro de seguridad.");
+        }
         if (result != 0)
             return new("Sensor no disponible", SensorState.Unavailable, source, $"HRESULT 0x{result:X8}");
         string status = health switch

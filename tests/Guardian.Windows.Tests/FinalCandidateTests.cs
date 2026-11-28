@@ -7,6 +7,14 @@ namespace Guardian.Windows.Tests;
 public sealed class FinalCandidateTests
 {
     [Fact]
+    public void AntivirusAvailabilityIsReportedEvenWhenTheSecurityCenterApiIsMissing()
+    {
+        var result = AntivirusHealth.Read();
+        Assert.Contains(result.State, new[] { SensorState.Available, SensorState.Partial, SensorState.Unavailable });
+        if (result.State == SensorState.Unavailable) Assert.False(string.IsNullOrWhiteSpace(result.Detail));
+    }
+
+    [Fact]
     public void FirewallEnumeratesVisibleRulesWithoutElevationOrRuleChanges()
     {
         var inventory = new SystemInventory();

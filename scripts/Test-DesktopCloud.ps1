@@ -32,6 +32,7 @@ $environment = [ordered]@{
     pantallas = @([Windows.Forms.Screen]::AllScreens | ForEach-Object { "$($_.Bounds.Width)x$($_.Bounds.Height)" })
     procesadoresLogicos = [Environment]::ProcessorCount
     apartamento = [Threading.Thread]::CurrentThread.GetApartmentState().ToString()
+    bibliotecaCentroSeguridad = Test-Path -LiteralPath (Join-Path ([Environment]::SystemDirectory) 'wscapi.dll')
 }
 $environment | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $OutputDirectory 'entorno.json')
 Write-Output ($environment | ConvertTo-Json -Compress)
