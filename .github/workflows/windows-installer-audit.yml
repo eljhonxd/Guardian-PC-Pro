@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/windows-installer-audit.yml
       - scripts/Test-InstallerCloud.ps1
+      - scripts/GuardianDesktopNative.cs
       - scripts/installer-fixture.py
       - installer/**
       - src/**

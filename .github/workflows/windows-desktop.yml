@@ -10,6 +10,7 @@ on:
       - scripts/GuardianDesktopNative.cs
       - scripts/Invoke-DesktopAudit.ps1
       - scripts/Compare-DesktopEvidence.ps1
+      - scripts/Plot-GuardianPerformance.ps1
       - src/**
       - installer/**
 
