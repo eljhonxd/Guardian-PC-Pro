@@ -256,11 +256,11 @@ function Observe-Stability([int]$Duration) {
             hilos = $script:appProcess.Threads.Count; cpuAcumuladaSeg = [Math]::Round($cpu, 4)
             cpuPctEquipo = $cpuPct; responde = $responds; escenario = $phase
             identificadores = $script:appProcess.HandleCount
-            lecturaProcesoBytes = if ($null -ne $io) { $io[0] }
-            escrituraProcesoBytes = if ($null -ne $io) { $io[1] }
-            sqliteBytes = if ($db) { $db.Length } else { 0 }
-            walBytes = if ($wal) { $wal.Length } else { 0 }
-            shmBytes = if ($shm) { $shm.Length } else { 0 }
+            lecturaProcesoBytes = $(if ($null -ne $io) { $io[0] })
+            escrituraProcesoBytes = $(if ($null -ne $io) { $io[1] })
+            sqliteBytes = $(if ($db) { $db.Length } else { 0 })
+            walBytes = $(if ($wal) { $wal.Length } else { 0 })
+            shmBytes = $(if ($shm) { $shm.Length } else { 0 })
         })
         if (-not $responds) { throw "La ventana dejó de responder tras $([int]$seconds) segundos." }
         $previousTime = $seconds

@@ -3,7 +3,10 @@ name: Guardian PC Pro · Estabilidad prolongada
 on:
   push:
     branches: [guardian-0.6-auditoria-nube]
-    paths: [.github/workflows/windows-endurance.yml]
+    paths:
+      - .github/workflows/windows-endurance.yml
+      - scripts/Prepare-DesktopValidation.ps1
+      - scripts/Test-DesktopCloud.ps1
   workflow_dispatch:
 
 permissions:
