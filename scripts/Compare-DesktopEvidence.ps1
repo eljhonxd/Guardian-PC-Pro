@@ -16,14 +16,19 @@ function Receive-Evidence([long]$Artifact, [string]$Commit) {
 }
 $source = Receive-Evidence 15245455790 'c467fa80325b1fd8f1d97dda462fab7bd7155e1b'
 $history = Receive-Evidence 15275407814 'cbd4230'
+$reference = Receive-Evidence 15284848422 '01c5d33'
 $comparison = Join-Path $Evidence 'comparacion'
 [void](New-Item -Type Directory -Path $comparison -Force)
-$pairs = foreach ($name in '03-procesos.png','02-panel-principal.png','12-tema-claro.png','19-historial.png') {
+$pairs = foreach ($name in '03-procesos.png','02-panel-principal.png','12-tema-claro.png','19-historial.png','26-referencia-tcp.png') {
     $origin = $source
     $label = 'c467fa8'
     if ($name -eq '19-historial.png') {
         $origin = $history
         $label = 'cbd4230'
+    }
+    elseif ($name -eq '26-referencia-tcp.png') {
+        $origin = $reference
+        $label = '01c5d33'
     }
     $before = @(Get-ChildItem -LiteralPath $origin -Recurse -File -Filter $name)
     $after = Join-Path $Evidence "capturas/$name"
