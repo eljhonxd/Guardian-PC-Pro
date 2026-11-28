@@ -1,0 +1,45 @@
+name: Guardian PC Pro · Aviso de Windows
+
+on:
+  push:
+    branches: [guardian-0.6-auditoria-nube]
+    paths: [.github/workflows/windows-notification-audit.yml, scripts/Test-NativeNotification.ps1]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  alert:
+    runs-on: windows-2025
+    timeout-minutes: 13
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar el paquete probado y comprobarlo
+        env:
+          ARTIFACT_READ_TOKEN: ${{ github.token }}
+        run: ./scripts/Prepare-DesktopValidation.ps1 -Commit 18ba405c4e9cf6a8d137fb93e254584f80d7746a -RunId 46200792046 -ArtifactId 15285429066
+      - name: Instalar y provocar un aviso local con archivos inofensivos
+        shell: pwsh
+        run: |
+          $packages = Join-Path $env:RUNNER_TEMP 'guardian-original-packages'
+          $exe = Join-Path $packages 'GuardianPCPro-Setup-x64.exe'
+          $digest = (Get-FileHash -LiteralPath $exe).Hash.ToLowerInvariant()
+          if ("$digest  GuardianPCPro-Setup-x64.exe" -notin (Get-Content -LiteralPath "$packages/SHA256SUMS.txt")) {
+              throw 'El instalador no coincide con el manifiesto.'
+          }
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs/Guardian PC Pro'
+          $installer = Start-Process -FilePath $exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -PassThru -Wait
+          if ($installer.ExitCode) { throw "El instalador devolvió $($installer.ExitCode)." }
+          try {
+              & powershell.exe -NoProfile -NonInteractive -Sta -File ./scripts/Test-DesktopCloud.ps1 -Portable $dir -OutputDirectory "$env:RUNNER_TEMP/guardian-desktop-evidence" -SkipInteractions -StabilitySeconds 20 -NotificationProbe
+              if ($LASTEXITCODE) { throw 'Falló la prueba de aviso de Windows.' }
+          } finally {
+              Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -Wait
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Guardian-aviso-real-de-Windows
+          path: ${{ runner.temp }}/guardian-desktop-evidence/
+          if-no-files-found: error

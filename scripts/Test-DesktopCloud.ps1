@@ -3,6 +3,7 @@
     [Parameter(Mandatory)][string]$OutputDirectory,
     [ValidateRange(20,20700)][int]$StabilitySeconds = 900,
     [switch]$MixedStability,
+    [switch]$NotificationProbe,
     [switch]$SkipInteractions
 )
 $ErrorActionPreference = 'Stop'
@@ -489,6 +490,10 @@ try {
         if (-not $SkipInteractions -and (Test-Path (Join-Path $PSScriptRoot 'Invoke-DesktopAudit.ps1'))) {
             . (Join-Path $PSScriptRoot 'Invoke-DesktopAudit.ps1')
             Invoke-ExtraDesktopAudit
+        }
+        if ($NotificationProbe) {
+            . (Join-Path $PSScriptRoot 'Test-NativeNotification.ps1')
+            Invoke-NativeNotificationAudit
         }
         Focus-Window $script:mainHandle
         Open-Section 'Panel principal'
