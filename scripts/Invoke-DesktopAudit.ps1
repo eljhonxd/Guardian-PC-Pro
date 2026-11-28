@@ -159,6 +159,30 @@ function Invoke-ExtraDesktopAudit {
         [void](Wait-Until { Find-Cell $script:main 'Renombrado' } 'Cancelar la eliminación no conservó el historial.')
         [void](Save-Png $script:main '19-historial')
     }
+    Run-Case 'Integridad de una copia local con cambio inofensivo' {
+        $copyDirectory = Join-Path $env:RUNNER_TEMP 'Guardian-integridad-auditoria'
+        [void](New-Item -ItemType Directory -Path $copyDirectory -Force)
+        $copy = Join-Path $copyDirectory 'Guardian-fixture-integridad.exe'
+        Copy-Item -LiteralPath (Join-Path $Portable 'GuardianPCPro.exe') -Destination $copy
+        Open-Section 'Aplicaciones vigiladas'
+        Press-UiButton $script:main 'Añadir ejecutable'
+        Set-LocalFileDialog $copy
+        $found = Wait-Until { Find-Cell $script:main 'Guardian-fixture-integridad.exe' } 'La aplicación de integridad no apareció.'
+        Select-GridRow $found
+        Expand-AuditPanel 'Ficha de la aplicación seleccionada'
+        Open-Detail 'Historial'
+        Press-UiButton $script:main 'Registrar referencia SHA-256'
+        $approval = Wait-Until { Window-DialogHandle $script:mainHandle } 'Faltó confirmar la referencia.'
+        Confirm-Dialog $approval @('Sí','Yes','&Yes','&Sí')
+        [void](Wait-Until { Find-Cell $script:main 'Referencia registrada para Guardian-fixture-integridad.exe' } 'No se guardó la referencia.')
+        Add-Content -LiteralPath $copy -Encoding Ascii -Value 'guardian-audit-fixture'
+        Open-Section 'Historial'
+        Set-Filter $script:main 'Buscar por aplicación o actividad' 'Cambio de integridad'
+        Press-UiButton $script:main 'Filtrar'
+        [void](Wait-Until { Find-Cell $script:main 'Cambio de integridad' } 'No se observó la alerta de integridad en dos lecturas.' 96)
+        [void](Save-Png $script:main '24-integridad')
+        'La copia modificada no se ejecutó. Se observó la alerta de revisión.'
+    }
     Run-Case 'Pantalla de rendimiento con gráficas' {
         Open-Section 'Rendimiento'
         [void](Assert-Visible $script:main 'Rendimiento' $controlType::Text)
