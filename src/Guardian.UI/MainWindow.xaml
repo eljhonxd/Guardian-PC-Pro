@@ -656,32 +656,35 @@
                                     </DockPanel>
                                 </TabItem>
                                 <TabItem Header="Conexiones" Style="{StaticResource DetailTab}">
-                                    <DockPanel>
-                                        <StackPanel DockPanel.Dock="Top">
-                                            <TextBlock Style="{StaticResource Muted}" Text="El tiempo indica continuidad entre muestras de IP Helper."/>
-                                            <Expander Header="Referencia de destinos habituales" Margin="0,0,0,8">
-                                                <StackPanel Margin="8">
-                                                    <TextBlock Style="{StaticResource Muted}" Text="Incluye los destinos TCP que reconoces. Escribe una IP y puerto por línea. Usa corchetes para IPv6. Una lista vacía desactiva este aviso."/>
-                                                    <WrapPanel>
-                                                        <Button Content="Cargar referencia" Command="{Binding LoadConnectionReferenceCommand}"/>
-                                                        <Button Content="Tomar destinos visibles" Command="{Binding CaptureConnectionReferenceCommand}"/>
-                                                        <Button Content="Guardar referencia" Command="{Binding SaveConnectionReferenceCommand}"/>
-                                                    </WrapPanel>
-                                                    <TextBox Height="62" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Text="{Binding ReferenceText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Destinos habituales. Una dirección IP y puerto por línea"/>
-                                                    <TextBlock Style="{StaticResource Muted}" Text="{Binding ReferenceStatus}" AutomationProperties.LiveSetting="Polite"/>
-                                                </StackPanel>
-                                            </Expander>
-                                        </StackPanel>
-                                    <DataGrid ItemsSource="{Binding AppConnections}">
-                                    <DataGrid.Columns>
-                                    <DataGridTextColumn Header="PID" Binding="{Binding Pid, Mode=OneWay, TargetNullValue=—}" Width="60"/>
-                                    <DataGridTextColumn Header="Protocolo" Binding="{Binding Protocol, Mode=OneWay, TargetNullValue=—}" Width="85"/>
-                                    <DataGridTextColumn Header="Local" Binding="{Binding LocalEndpoint, Mode=OneWay, TargetNullValue=—}" Width="*"/>
-                                    <DataGridTextColumn Header="Remoto" Binding="{Binding RemoteEndpoint, Mode=OneWay, TargetNullValue=—}" Width="*"/>
-                                    <DataGridTextColumn Header="Tiempo observado" Binding="{Binding ObservedDuration, Mode=OneWay, TargetNullValue=—}" Width="130"/>
-                                    </DataGrid.Columns>
-                                    </DataGrid>
-                                    </DockPanel>
+                                    <ScrollViewer x:Name="AppConnectionScroll" VerticalScrollBarVisibility="Auto"
+                                                  AutomationProperties.Name="Desplazamiento de conexiones de la aplicación">
+                                        <DockPanel>
+                                            <StackPanel DockPanel.Dock="Top">
+                                                <TextBlock Style="{StaticResource Muted}" Text="El tiempo indica continuidad entre muestras de IP Helper."/>
+                                                <Expander Header="Referencia de destinos habituales" Margin="0,0,0,8">
+                                                    <StackPanel Margin="8">
+                                                        <TextBlock Style="{StaticResource Muted}" Text="Incluye los destinos TCP que reconoces. Escribe una IP y puerto por línea. Usa corchetes para IPv6. Una lista vacía desactiva este aviso."/>
+                                                        <WrapPanel>
+                                                            <Button Content="Cargar referencia" Command="{Binding LoadConnectionReferenceCommand}"/>
+                                                            <Button Content="Tomar destinos visibles" Command="{Binding CaptureConnectionReferenceCommand}"/>
+                                                            <Button Content="Guardar referencia" Command="{Binding SaveConnectionReferenceCommand}"/>
+                                                        </WrapPanel>
+                                                        <TextBox Height="62" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Text="{Binding ReferenceText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Destinos habituales. Una dirección IP y puerto por línea"/>
+                                                        <TextBlock Style="{StaticResource Muted}" Text="{Binding ReferenceStatus}" AutomationProperties.LiveSetting="Polite"/>
+                                                    </StackPanel>
+                                                </Expander>
+                                            </StackPanel>
+                                        <DataGrid ItemsSource="{Binding AppConnections}" Height="132">
+                                        <DataGrid.Columns>
+                                        <DataGridTextColumn Header="PID" Binding="{Binding Pid, Mode=OneWay, TargetNullValue=—}" Width="60"/>
+                                        <DataGridTextColumn Header="Protocolo" Binding="{Binding Protocol, Mode=OneWay, TargetNullValue=—}" Width="85"/>
+                                        <DataGridTextColumn Header="Local" Binding="{Binding LocalEndpoint, Mode=OneWay, TargetNullValue=—}" Width="*"/>
+                                        <DataGridTextColumn Header="Remoto" Binding="{Binding RemoteEndpoint, Mode=OneWay, TargetNullValue=—}" Width="*"/>
+                                        <DataGridTextColumn Header="Tiempo observado" Binding="{Binding ObservedDuration, Mode=OneWay, TargetNullValue=—}" Width="130"/>
+                                        </DataGrid.Columns>
+                                        </DataGrid>
+                                        </DockPanel>
+                                    </ScrollViewer>
                                 </TabItem>
                                 <TabItem Header="Archivos" Style="{StaticResource DetailTab}">
                                     <DockPanel>

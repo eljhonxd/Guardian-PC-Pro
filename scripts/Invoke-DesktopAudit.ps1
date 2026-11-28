@@ -327,12 +327,18 @@ function Invoke-ExtraDesktopAudit {
         Expand-AuditPanel 'Ficha de la aplicación seleccionada'
         Open-Detail 'Conexiones'
         Expand-AuditPanel 'Referencia de destinos habituales'
+        $scrollElement = Wait-Until {
+            Find-Control $script:main '' $null 'AppConnectionScroll' -Visible
+        } 'No se encontró el desplazamiento del editor.'
+        $scroll = $scrollElement.GetCurrentPattern([Windows.Automation.ScrollPattern]::Pattern)
+        [void](Wait-Until { $scroll.Current.VerticallyScrollable } 'No se pudo desplazar la ficha con la referencia expandida.')
+        $scroll.SetScrollPercent([Windows.Automation.ScrollPattern]::NoScroll, 29.0)
         Press-UiButton $script:main 'Cargar referencia'
         [void](Wait-Until { Find-Cell $script:main 'Cada línea contiene una IP y su puerto' } 'El estado de la referencia no quedó visible.')
         $fieldName = 'Destinos habituales. Una dirección IP y puerto por línea'
         Set-Filter $script:main $fieldName '198.51.100.2:443'
         Press-UiButton $script:main 'Guardar referencia'
-        [void](Wait-Until { Find-Cell $script:main '1 destinos en la referencia' } 'Guardian no guardó el destino sintético.')
+        [void](Wait-Until { Find-Cell $script:main '1 destino en la referencia' } 'Guardian no guardó el destino sintético.')
         Set-Filter $script:main $fieldName ''
         Press-UiButton $script:main 'Cargar referencia'
         $input = Assert-Visible $script:main $fieldName $controlType::Edit

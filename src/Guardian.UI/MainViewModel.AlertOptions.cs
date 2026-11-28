@@ -60,7 +60,12 @@ public sealed partial class MainViewModel
             return;
         }
         var endpoints = ConnectionReference.Parse(ReferenceText);
-        var notice = endpoints.Length == 0 ? "Referencia desactivada" : $"{endpoints.Length} destinos en la referencia";
+        var notice = endpoints.Length switch
+        {
+            0 => "Referencia desactivada",
+            1 => "1 destino en la referencia",
+            _ => $"{endpoints.Length} destinos en la referencia"
+        };
         await Task.Run(() => store.SetConnectionReference(selected.Executable, endpoints), lifetime.Token);
         ReferenceStatus = $"{selected.Name} · {notice}.";
     });
