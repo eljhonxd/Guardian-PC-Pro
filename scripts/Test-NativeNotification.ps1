@@ -57,6 +57,12 @@
         $report | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $OutputDirectory 'notificacion-windows.json')
     }
     catch {
-        Add-Result 'Comprobación del aviso en Windows' 'PENDIENTE' ("La sesión de escritorio no proporcionó la API o su automatización: " + $_.Exception.GetType().Name)
+        $errorLog = [ordered]@{
+            tipo = $_.Exception.GetType().FullName
+            mensaje = $_.Exception.Message
+            codigo = ('0x{0:X8}' -f $_.Exception.HResult)
+        }
+        $errorLog | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $OutputDirectory 'notificacion-windows-error.json')
+        Add-Result 'Comprobación del aviso en Windows' 'PENDIENTE' $errorLog.mensaje
     }
 }
