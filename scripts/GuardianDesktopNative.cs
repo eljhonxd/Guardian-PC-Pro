@@ -1,0 +1,153 @@
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows.Forms;
+
+public static class GuardianDesktopNative
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Rect { public int Left, Top, Right, Bottom; }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
+    [DllImport("user32.dll")] private static extern bool CloseDesktop(IntPtr handle);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool GetUserObjectInformation(IntPtr handle, int index, StringBuilder result, uint size, out uint needed);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    [DllImport("user32.dll")] private static extern bool ShowWindowAsync(IntPtr window, int command);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out Rect bounds);
+    [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr window, out Rect bounds);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out Rect bounds, int size);
+    [DllImport("dwmapi.dll")] private static extern int DwmFlush();
+    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+
+    private delegate bool WindowVisitor(IntPtr window, IntPtr state);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(WindowVisitor visit, IntPtr state);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, StringBuilder text, int capacity);
+
+    public static IntPtr FindVisibleWindow(int expectedPid, string title)
+    {
+        IntPtr found = IntPtr.Zero;
+        var text = new StringBuilder(512);
+        EnumWindows(delegate(IntPtr window, IntPtr state)
+        {
+            uint process;
+            GetWindowThreadProcessId(window, out process);
+            if (process != expectedPid || !IsWindowVisible(window)) return true;
+            if (GetWindowText(window, text, text.Capacity) == 0 || text.ToString() != title) return true;
+            found = window;
+            return false;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    public static string[] VisibleWindowTitles(int expectedPid)
+    {
+        var result = new System.Collections.Generic.List<string>();
+        var text = new StringBuilder(512);
+        EnumWindows(delegate(IntPtr window, IntPtr state)
+        {
+            uint process;
+            GetWindowThreadProcessId(window, out process);
+            if (process == expectedPid && IsWindowVisible(window) && GetWindowText(window, text, text.Capacity) > 0)
+                result.Add(text.ToString());
+            return true;
+        }, IntPtr.Zero);
+        return result.ToArray();
+    }
+
+    public static void EnablePerMonitorDpi()
+    {
+        SetProcessDpiAwarenessContext(new IntPtr(-4));
+    }
+
+    public static string InputDesktop()
+    {
+        IntPtr desktop = OpenInputDesktop(0, false, 1);
+        if (desktop == IntPtr.Zero) return "";
+        try
+        {
+            var result = new StringBuilder(128);
+            uint needed;
+            return GetUserObjectInformation(desktop, 2, result, 256, out needed) ? result.ToString() : "";
+        }
+        finally { CloseDesktop(desktop); }
+    }
+
+    public static bool IsForeground(IntPtr window) { return GetForegroundWindow() == window; }
+
+    public static void Focus(IntPtr window) { SetForegroundWindow(window); }
+
+    public static void Show(IntPtr window, int command)
+    {
+        if (window == IntPtr.Zero || !ShowWindowAsync(window, command))
+            throw new InvalidOperationException("Windows no pudo cambiar el estado de la ventana.");
+    }
+
+    public static void Close(IntPtr window)
+    {
+        if (!PostMessage(window, 0x0010, IntPtr.Zero, IntPtr.Zero))
+            throw new InvalidOperationException("Windows no pudo enviar la solicitud de cierre.");
+    }
+
+    public static int Width(IntPtr window)
+    {
+        Rect bounds;
+        if (!GetClientRect(window, out bounds)) throw new InvalidOperationException("Ventana sin área cliente.");
+        return bounds.Right - bounds.Left;
+    }
+
+    public static void Resize(IntPtr window, int width, int height)
+    {
+        if (!SetWindowPos(window, IntPtr.Zero, 18, 18, width, height, 0x0014))
+            throw new InvalidOperationException("Windows no pudo cambiar el tamaño.");
+    }
+
+    public static double Capture(IntPtr window, int expectedPid, string path)
+    {
+        uint process;
+        GetWindowThreadProcessId(window, out process);
+        if (process != expectedPid || !IsWindowVisible(window) || IsIconic(window) || !IsForeground(window) ||
+            InputDesktop() != "Default")
+            throw new InvalidOperationException("La ventana de Guardian no está visible en primer plano.");
+
+        Rect native;
+        if (DwmGetWindowAttribute(window, 9, out native, Marshal.SizeOf(typeof(Rect))) != 0 && !GetWindowRect(window, out native))
+            throw new InvalidOperationException("Windows no pudo medir la ventana.");
+
+        Rectangle bounds = Rectangle.FromLTRB(native.Left, native.Top, native.Right, native.Bottom);
+        bounds = Rectangle.Intersect(bounds, Screen.FromRectangle(bounds).Bounds);
+        if (bounds.Width < 320 || bounds.Height < 240) throw new InvalidOperationException("Área visible insuficiente.");
+
+        DwmFlush();
+        using (var bitmap = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format24bppRgb))
+        {
+            using (var graphics = Graphics.FromImage(bitmap))
+                graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size, CopyPixelOperation.SourceCopy);
+
+            if (!IsForeground(window)) throw new InvalidOperationException("La ventana perdió el foco durante la captura.");
+            var colors = new System.Collections.Generic.HashSet<int>();
+            double luminosity = 0;
+            int samples = 0;
+            for (int y = 22; y < bitmap.Height - 12; y += 10)
+            for (int x = 12; x < bitmap.Width - 12; x += 10)
+            {
+                var pixel = bitmap.GetPixel(x, y);
+                colors.Add(pixel.ToArgb());
+                luminosity += pixel.R * 0.2126 + pixel.G * 0.7152 + pixel.B * 0.0722;
+                samples++;
+            }
+            if (colors.Count < 12) throw new InvalidOperationException("La captura no contiene una interfaz visible.");
+            bitmap.Save(path, ImageFormat.Png);
+            return luminosity / samples;
+        }
+    }
+}

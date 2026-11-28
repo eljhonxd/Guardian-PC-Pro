@@ -15,6 +15,10 @@ permissions:
 
 jobs:
   desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        perfil: [interaccion, estabilidad]
     runs-on: windows-2025
     timeout-minutes: 37
     steps:
@@ -44,13 +48,14 @@ jobs:
       - name: Ejecutar Guardian y examinar el escritorio
         shell: pwsh
         run: |
-          & powershell.exe -NoProfile -NonInteractive -Sta -File ./scripts/Test-DesktopCloud.ps1 -Portable "$env:RUNNER_TEMP/guardian-desktop-corrected" -OutputDirectory "$env:RUNNER_TEMP/guardian-desktop-evidence"
+          $mode = if ('${{ matrix.perfil }}' -eq 'estabilidad') { @('-StabilitySeconds', '900', '-SkipInteractions') } else { @('-StabilitySeconds', '20') }
+          & powershell.exe -NoProfile -NonInteractive -Sta -File ./scripts/Test-DesktopCloud.ps1 -Portable "$env:RUNNER_TEMP/guardian-desktop-corrected" -OutputDirectory "$env:RUNNER_TEMP/guardian-desktop-evidence" @mode
           if ($LASTEXITCODE) { throw "La validación de ejecución devolvió $LASTEXITCODE. Consulta el informe." }
       - name: Publicar evidencia de escritorio
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: GuardianPCPro-0.6.0-validacion-grafica
+          name: GuardianPCPro-0.6.0-${{ matrix.perfil }}
           path: ${{ runner.temp }}/guardian-desktop-evidence/
           if-no-files-found: error
           compression-level: 2

@@ -21,7 +21,7 @@ public partial class MainWindow : Window
         DataContext = model;
         InitializeComponent();
 
-        using var resource = Application.GetResourceStream(new Uri("Assets/Guardian.ico", UriKind.Relative)).Stream;
+        using var resource = Application.GetResourceStream(new Uri("/GuardianPCPro;component/Assets/Guardian.ico", UriKind.Relative)).Stream;
         using var original = new System.Drawing.Icon(resource, 32, 32);
         icon = (System.Drawing.Icon)original.Clone();
         var menu = new Forms.ContextMenuStrip();
