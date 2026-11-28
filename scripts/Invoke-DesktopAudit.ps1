@@ -26,6 +26,13 @@
     }
 }
 
+function Send-AuditConfirmation([string]$Title, [int]$Answer) {
+    $handle = Wait-Until { Window-DialogHandle $script:mainHandle } "No apareció la confirmación $Title."
+    $dialog = $elementType::FromHandle($handle)
+    if ($dialog.Current.Name -ne $Title) { throw "Se esperaba $Title y Windows mostró $($dialog.Current.Name)." }
+    [GuardianDesktopNative]::PressDialogCommand($handle, $script:appProcess.Id, $Answer)
+}
+
 function Expand-AuditPanel([string]$Name) {
     $panel = Assert-Visible $script:main $Name
     $panel.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
@@ -121,8 +128,7 @@ function Invoke-ExtraDesktopAudit {
         Set-Filter $script:main 'SHA-256 del motor YARA' $env:GUARDIAN_YARA_SHA256
         Press-UiButton $script:main 'Elegir archivo y analizar'
         Set-LocalFileDialog $document
-        $confirmation = Wait-Until { Window-DialogHandle $script:mainHandle } 'No apareció la confirmación YARA.'
-        Confirm-Dialog $confirmation @('Sí','Yes','&Yes','&Sí')
+        Send-AuditConfirmation 'Confirmar análisis YARA' 6
         try {
             [void](Wait-Until { Find-Cell $script:main 'GuardianAuditFixture' } 'El resultado no incluyó la coincidencia.' 24)
         }
@@ -150,12 +156,8 @@ function Invoke-ExtraDesktopAudit {
             throw "La exportación devolvió $(@($entries).Count) registros y $($wrong.Count) fuera del filtro."
         }
         Press-UiButton $script:main 'Eliminar historial'
-        $cancel = Wait-Until { Window-DialogHandle $script:mainHandle } 'No apareció la confirmación de eliminación.'
-        $dialog = $elementType::FromHandle($cancel)
-        $no = Find-Control $dialog 'No' $controlType::Button -Visible
-        if (-not $no) { throw 'No apareció la opción de cancelar la eliminación.' }
-        $no.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-        [void](Wait-Until { -not [GuardianDesktopNative]::IsForeground($cancel) } 'La confirmación no se cerró.')
+        Send-AuditConfirmation 'Eliminar historial' 7
+        [void](Wait-Until { -not (Window-DialogHandle $script:mainHandle) } 'La confirmación no se cerró.')
         [void](Wait-Until { Find-Cell $script:main 'Renombrado' } 'Cancelar la eliminación no conservó el historial.')
         [void](Save-Png $script:main '19-historial')
     }
@@ -182,8 +184,7 @@ function Invoke-ExtraDesktopAudit {
         $inner = Assert-Visible $panel 'Historial' $controlType::TabItem
         $inner.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
         Press-UiButton $script:main 'Registrar referencia SHA-256'
-        $approval = Wait-Until { Window-DialogHandle $script:mainHandle } 'Faltó confirmar la referencia.'
-        Confirm-Dialog $approval @('Sí','Yes','&Yes','&Sí')
+        Send-AuditConfirmation 'Confirmar referencia de integridad' 6
         [void](Wait-Until { Find-Cell $script:main 'Referencia registrada para Guardian-fixture-integridad.exe' } 'No se guardó la referencia.')
         Add-Content -LiteralPath $copy -Encoding Ascii -Value 'guardian-audit-fixture'
         Open-Section 'Historial'

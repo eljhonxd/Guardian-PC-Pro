@@ -74,17 +74,19 @@ public static class GuardianDesktopNative
 
     [DllImport("user32.dll")] private static extern IntPtr GetDlgItem(IntPtr dialog, int id);
 
-    public static void AcceptDialog(IntPtr dialog, int expectedPid)
+    public static void AcceptDialog(IntPtr dialog, int expectedPid) => PressDialogCommand(dialog, expectedPid, 1);
+
+    public static void PressDialogCommand(IntPtr dialog, int expectedPid, int commandId)
     {
         uint process;
         GetWindowThreadProcessId(dialog, out process);
         if (process != expectedPid || !IsForeground(dialog))
             throw new InvalidOperationException("El diálogo de Guardian no está en primer plano.");
-        IntPtr ok = GetDlgItem(dialog, 1);
-        bool queued = ok == IntPtr.Zero
-            ? PostMessage(dialog, 0x0111, new IntPtr(1), IntPtr.Zero)
-            : PostMessage(ok, 0x00F5, IntPtr.Zero, IntPtr.Zero);
-        if (!queued) throw new InvalidOperationException("El diálogo de Guardian no recibió la confirmación.");
+        IntPtr button = GetDlgItem(dialog, commandId);
+        bool queued = button == IntPtr.Zero
+            ? PostMessage(dialog, 0x0111, new IntPtr(commandId), IntPtr.Zero)
+            : PostMessage(button, 0x00F5, IntPtr.Zero, IntPtr.Zero);
+        if (!queued) throw new InvalidOperationException("El diálogo de Guardian no recibió la respuesta.");
     }
 
     [StructLayout(LayoutKind.Sequential)]
