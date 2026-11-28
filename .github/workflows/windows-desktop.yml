@@ -9,6 +9,7 @@ on:
       - scripts/Test-DesktopCloud.ps1
       - scripts/GuardianDesktopNative.cs
       - scripts/Invoke-DesktopAudit.ps1
+      - scripts/Compare-DesktopEvidence.ps1
       - src/**
       - installer/**
 
@@ -62,6 +63,15 @@ jobs:
         run: |
           & powershell.exe -NoProfile -NonInteractive -File ./scripts/Plot-GuardianPerformance.ps1 -Directory "$env:RUNNER_TEMP/guardian-desktop-evidence"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Preparar comparación con capturas reales de la base
+        if: always() && matrix.perfil == 'interaccion'
+        env:
+          ARTIFACT_READ_TOKEN: ${{ github.token }}
+        run: |
+          $evidence = "$env:RUNNER_TEMP/guardian-desktop-evidence"
+          if (Test-Path "$evidence/capturas/12-tema-claro.png") {
+              ./scripts/Compare-DesktopEvidence.ps1 -Evidence $evidence
+          }
       - name: Publicar evidencia de escritorio
         uses: actions/upload-artifact@v4
         if: always()
@@ -70,5 +80,8 @@ jobs:
           path: |
             ${{ runner.temp }}/guardian-desktop-evidence/
             docs/CLOUD_DESKTOP_VALIDATION.md
+            docs/PRIVACY_CLOUD_AUDIT.md
+            docs/REQUIREMENTS_1_0.md
+            docs/SECURITY.md
           if-no-files-found: error
           compression-level: 2
