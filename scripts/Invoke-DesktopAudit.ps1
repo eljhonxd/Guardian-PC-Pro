@@ -305,7 +305,15 @@ function Invoke-ExtraDesktopAudit {
         Open-Detail 'Perfiles y bloqueo propio'
         Set-Filter $script:main 'Ruta del ejecutable en el firewall' $executable
         Press-UiButton $script:main 'Consultar bloqueo'
-        [void](Wait-Until { Find-Cell $script:main 'No hay un bloqueo saliente' } 'La consulta inicial no mostró ausencia de bloqueo.')
+        try {
+            [void](Wait-Until { Find-Cell $script:main 'No hay un bloqueo saliente' } 'La consulta inicial no mostró ausencia de bloqueo.')
+        }
+        catch {
+            $text = @($script:main.FindAll($scope::Descendants, [Windows.Automation.PropertyCondition]::new(
+                $elementType::ControlTypeProperty, $controlType::Text)) |
+                Where-Object { -not $_.Current.IsOffscreen } | ForEach-Object { $_.Current.Name })
+            throw ("Consulta de bloqueo incompleta. Texto visible: " + ($text -join ' | '))
+        }
         try {
             Press-UiButton $script:main 'Bloquear salida'
             Send-AuditConfirmation 'Confirmar cambio de firewall' 6

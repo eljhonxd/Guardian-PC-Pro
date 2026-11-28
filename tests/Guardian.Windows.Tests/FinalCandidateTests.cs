@@ -7,6 +7,13 @@ namespace Guardian.Windows.Tests;
 public sealed class FinalCandidateTests
 {
     [Fact]
+    public void AUniqueExecutableWithoutAnApplicationRuleIsReportedUnblocked()
+    {
+        string candidate = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"guardian-rule-test-{Guid.NewGuid():N}.exe");
+        Assert.False(new ApplicationFirewall().Read(candidate));
+    }
+
+    [Fact]
     public void AntivirusAvailabilityIsReportedEvenWhenTheSecurityCenterApiIsMissing()
     {
         var result = AntivirusHealth.Read();
