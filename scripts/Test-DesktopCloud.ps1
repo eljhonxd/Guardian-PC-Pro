@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Portable, [Parameter(Mandatory)][string]$OutputDirectory)
+﻿param([Parameter(Mandatory)][string]$Portable, [Parameter(Mandatory)][string]$OutputDirectory)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
 Add-Type @'
@@ -35,9 +35,12 @@ $checks = [ordered]@{
 if (Test-Path (Join-Path $env:LOCALAPPDATA 'GuardianPCPro\guardian.db')) {
     throw 'Este runner ya contiene datos de Guardian. Se requiere un perfil efímero limpio.'
 }
+$launchTime = Get-Date
 $started = [Diagnostics.Stopwatch]::StartNew()
 try {
-    $process = Start-Process -FilePath (Join-Path $Portable 'GuardianPCPro.exe') -WorkingDirectory $Portable -PassThru
+    $process = Start-Process -FilePath (Join-Path $Portable 'GuardianPCPro.exe') -WorkingDirectory $Portable -PassThru `
+        -RedirectStandardOutput (Join-Path $OutputDirectory 'guardian-stdout.log') `
+        -RedirectStandardError (Join-Path $OutputDirectory 'guardian-stderr.log')
     $processId = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)
     $title = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, 'Configurar Guardian PC Pro')
     $dialog = [Windows.Automation.AndCondition]::new($processId, $title)
@@ -65,5 +68,13 @@ finally {
         [void]$process.CloseMainWindow()
         if (-not $process.WaitForExit(3000)) { $process.Kill() }
     }
+    Start-Sleep -Seconds 3
+    $events = @(Get-WinEvent -FilterHashtable @{ LogName='Application'; StartTime=$launchTime; Id=1000,1001,1002,1026 } -ErrorAction SilentlyContinue |
+        Where-Object { $_.Message -match 'GuardianPCPro\.exe' -and $_.ProviderName -ne 'Windows Error Reporting' } |
+        ForEach-Object { [ordered]@{ id=$_.Id; proveedor=$_.ProviderName; horaUtc=$_.TimeCreated.ToUniversalTime(); mensaje=$_.Message } })
+    ConvertTo-Json -InputObject $events -Depth 5 | Set-Content -Encoding UTF8 (Join-Path $OutputDirectory 'errores.json')
+    $stderr = Join-Path $OutputDirectory 'guardian-stderr.log'
+    if (Test-Path $stderr) { Get-Content -LiteralPath $stderr }
+    $events | ForEach-Object { Write-Output $_.mensaje }
     $checks | ConvertTo-Json -Depth 4 | Tee-Object -FilePath (Join-Path $OutputDirectory 'sondeo.json')
 }
