@@ -212,6 +212,51 @@ function Invoke-ExtraDesktopAudit {
             throw 'El informe mostró metadatos del ámbito de prueba.'
         }
     }
+    Run-Case 'Respaldo local e integridad de SQLite después de compactar' {
+        Open-Section 'Diagnóstico de sensores'
+        $file = Join-Path $env:RUNNER_TEMP 'auditoria.guardian-backup'
+        Press-UiButton $script:main 'Crear respaldo local'
+        Set-LocalFileDialog $file
+        [void](Wait-Until { Find-Cell $script:main 'Respaldo creado.' } 'Guardian no informó el respaldo.')
+        $check = & python -c "import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute('PRAGMA quick_check').fetchone()[0])" $file
+        if ($LASTEXITCODE -or $check -ne 'ok') { throw 'El respaldo no pasó quick_check.' }
+        Press-UiButton $script:main 'Pausar'
+        [void](Assert-Visible $script:main 'Reanudar' $controlType::Button)
+        try {
+            Press-UiButton $script:main 'Compactar SQLite'
+            Send-AuditConfirmation 'Compactar base local' 1
+            [void](Wait-Until { Find-Cell $script:main 'Compactación terminada.' } 'SQLite no notificó la compactación.')
+            Press-UiButton $script:main 'Comprobar este equipo'
+            [void](Wait-Until { Find-Cell $script:main 'quick_check completado' } 'Faltó la verificación posterior a compactar.')
+        }
+        finally {
+            if (Find-Control $script:main 'Reanudar' $controlType::Button -Visible) { Press-UiButton $script:main 'Reanudar' }
+        }
+        'Se comprobó el respaldo con SQLite. El archivo de prueba no forma parte del artefacto.'
+    }
+    Run-Case 'Informe local de una aplicación observada' {
+        Open-Section 'Aplicaciones vigiladas'
+        $row = Wait-Until {
+            $grids = $script:main.FindAll($scope::Descendants, [Windows.Automation.PropertyCondition]::new(
+                $elementType::ControlTypeProperty, $controlType::DataGrid))
+            foreach ($grid in $grids) {
+                if (-not $grid.Current.IsOffscreen -and ($cell = Find-Cell $grid 'GuardianPCPro.exe')) { return $cell }
+            }
+        } 'La aplicación de prueba no apareció en la tabla.'
+        Select-GridRow $row
+        $file = Join-Path $env:RUNNER_TEMP 'resumen-aplicacion-guardian.txt'
+        Press-UiButton $script:main 'Exportar informe local'
+        Set-LocalFileDialog $file
+        [void](Wait-Until { Find-Cell $script:main 'Informe guardado en el equipo.' } 'El informe no se completó.')
+        $report = Get-Content -LiteralPath $file -Raw -Encoding UTF8
+        if ($report -notmatch 'INFORME LOCAL DE ACTIVIDAD' -or
+            $report -notmatch 'GuardianPCPro.exe' -or
+            $report -match '127\.0\.0\.1|GuardianFixture-Cloud' -or
+            $report -notmatch '\d{4}-\d\d-\d\d \d\d:\d\d:\d\d Z \| \d|\| \d+\.\d+ \|') {
+            throw 'El informe no mostró muestras verificables o incluyó datos del ámbito.'
+        }
+        'Se confirmó un informe con muestras y cobertura sin rutas ni direcciones de prueba.'
+    }
     Run-Case 'Ocultar a bandeja y reactivar mediante el protocolo local' {
         Press-UiButton $script:main 'Minimizar a bandeja'
         [void](Wait-Until { -not (Find-Window 'Guardian PC Pro') } 'La ventana no se ocultó a bandeja.')
