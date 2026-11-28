@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Animation;
+using System.Windows.Input;
 using Forms = System.Windows.Forms;
 
 namespace Guardian.UI;
@@ -46,6 +47,7 @@ public partial class MainWindow : Window
         model.ViewHistory += ShowHistory;
         Loaded += Start;
         Closing += Shutdown;
+        PreviewKeyDown += NavigateWithKeyboard;
     }
 
     private async void Start(object sender, RoutedEventArgs e)
@@ -110,10 +112,22 @@ public partial class MainWindow : Window
         Activate();
     }
 
-    private void ShowHistory()
+    private void ShowHistory() => OpenNotification(AlertDestination.History);
+
+    internal void OpenNotification(AlertDestination destination)
     {
+        if (finishing) return;
         ShowFromTray();
-        HistoryTab.IsSelected = true;
+        var tab = destination == AlertDestination.Sensors ? DiagnosticsTab : HistoryTab;
+        tab.IsSelected = true;
+        tab.Focus();
+    }
+
+    private void NavigateWithKeyboard(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers != ModifierKeys.Alt || e.SystemKey is not (Key.H or Key.D)) return;
+        OpenNotification(e.SystemKey == Key.D ? AlertDestination.Sensors : AlertDestination.History);
+        e.Handled = true;
     }
 
     private void ShowSettings()
@@ -122,9 +136,10 @@ public partial class MainWindow : Window
         SettingsTab.IsSelected = true;
     }
 
-    private void OnAlert(Guardian.Core.SecurityEvent entry)
+    private void OnAlert()
     {
-        tray.BalloonTipTitle = entry.Title;
+        if (NativeAlertNotifications.TryShow()) return;
+        tray.BalloonTipTitle = "Actividad para revisar";
         // Keep private paths and account names inside the application.
         tray.BalloonTipText = "Abre Guardian PC Pro para consultar la evidencia.";
         tray.BalloonTipIcon = Forms.ToolTipIcon.Warning;

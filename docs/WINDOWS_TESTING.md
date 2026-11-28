@@ -1,6 +1,15 @@
 # Pruebas en Windows 11
 
-## Estado en Codex Cloud
+## Aceptación de Guardian PC Pro 0.6.0
+
+Usa la [guía visual sin conexión](WINDOWS_DESKTOP_GUIDE.html). La validación de escritorio de este candidato sigue pendiente y es independiente del runner Windows Server.
+
+- Compara el inventario visible con Firewall de Windows. Prueba con cuenta estándar y registra diferencias de política.
+- Configura una referencia y verifica que las conexiones reconocidas queden fuera de la alerta. Usa solo destinos propios y autorizados. Comprueba cómo se presenta la evidencia y marca como revisado un cambio legítimo. Las observaciones incompletas y la reutilización de PID se ejercitan con datos sintéticos en CI.
+- Prueba el cambio de extensiones dentro y fuera de las exclusiones, la fecha final del historial y los dos botones de notificación con Guardian visible, en bandeja y cerrado. Comprueba el caso de notificaciones desactivadas en Windows y la eliminación del protocolo al desinstalar.
+- Usa Alt+H y Alt+D. Comprueba el foco, Narrador, alto contraste, temas, Mica, Acrylic y escala del 200 %. Ejecuta también los casos previos de sensores, instalación, coexistencia antivirus y mediciones prolongadas.
+
+## Estado histórico de Codex Cloud · 0.1.0
 
 Debian GNU/Linux 13.7 x86_64, SDK .NET 10.0.404, MSBuild 18.9.15 y runtime objetivo 10.0.15. La integración nativa, la interfaz y el instalador esperan Windows 11.
 

@@ -1,8 +1,10 @@
-﻿Avisos de terceros de Guardian PC Pro 0.5.0
+﻿Avisos de terceros de Guardian PC Pro 0.6.0
 
 Los componentes incluidos en la distribución conservan sus licencias.
 Microsoft.Diagnostics.Tracing.TraceEvent 4.0.2, Microsoft.Diagnostics.NETCore.Client y componentes de .NET: MIT.
 YARA 4.6.0 se usa únicamente en pruebas nativas. No se redistribuye con Guardian.
+La proyección Microsoft.Windows.SDK.NET.Ref 10.0.19041.57 reproduce APIs Windows. Términos de Microsoft Windows SDK: https://aka.ms/WinSDKLicenseURL
+WinRT.Runtime (C#/WinRT): MIT. https://github.com/microsoft/CsWinRT/blob/master/LICENSE
 SQLite es de dominio público. https://www.sqlite.org/copyright.html
 Microsoft.NET.Test.Sdk y xUnit son dependencias de pruebas.
 
@@ -1869,3 +1871,27 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+WinRT.Runtime (C#/WinRT)
+========================================================================
+    MIT License
+
+    Copyright (c) Microsoft Corporation.
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE

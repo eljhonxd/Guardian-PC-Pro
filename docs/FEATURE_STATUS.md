@@ -1,10 +1,10 @@
-# Estado de funcionalidades · 0.5.0
+# Estado de funcionalidades · 0.6.0
 
 El centro local de diagnóstico, las pruebas sintéticas, el respaldo SQLite y la actualización manual se detallan en la [auditoría 0.5.0](PHASE_5_AUDIT.md) y en los [requisitos pendientes para 1.0](REQUIREMENTS_1_0.md).
 
 El asistente visual ofrece permisos y estado comprobado de los sensores y guarda sus selecciones en una transacción. La vista Diagnóstico separa disponibilidad, actividad, desactivación, permisos insuficientes, cobertura parcial, error y fuentes sin comprobar. Las fichas conservan sus pestañas y añaden gráficos de CPU, RAM, tráfico ETW y eventos 4663. El informe local resume muestras de sesión y avisos por nombre visible.
 
-La tabla describe la implementación que se conserva de 0.3.0 y sus comprobaciones pendientes. Los resultados de compilación y pruebas corresponden al commit de la ejecución de GitHub Actions. La auditoría histórica de 0.1.0 se conserva más abajo.
+La 0.6.0 añade referencias TCP voluntarias, exclusiones de cambios masivos, inventario de reglas y acciones en las notificaciones instaladas. La [auditoría de este candidato](PHASE_6_AUDIT.md) explica los límites de cada cambio. Los resultados de compilación y pruebas corresponden al commit de la ejecución de GitHub Actions. La auditoría histórica de 0.1.0 se conserva más abajo.
 
 | Área | Alcance del sensor o función | Límites y verificación pendiente |
 | --- | --- | --- |
@@ -20,6 +20,8 @@ La tabla describe la implementación que se conserva de 0.3.0 y sus comprobacion
 | Historial | Evidencia DPAPI, cuota lógica de 1–256 MiB, caducidad, purga por fecha y opción de omitir nombres de apps en nuevos registros. | La cuota no fija tamaño físico de SQLite ni de sus copias. Antecedentes y configuración conservan formato. |
 | Rendimiento | Panel de CPU, RAM, memoria privada, identificadores e hilos. Script de medición por escenarios. | Comparaciones de rendimiento y fugas prolongadas pendientes en escritorio. |
 | Funciones conservadas | WTS, Defender, privacidad de cámara/micrófono, firewall reversible, exportación, bandeja y temas. | Validación nativa interactiva y coexistencia con Kaspersky y Defender pendientes. |
+| Nuevas alertas | Referencia por aplicación con dos muestras TCP completas. Exclusiones y cambios de extensión para ráfagas de archivos. | Calibración pendiente en escritorio. Los avisos heurísticos se clasifican para revisión. |
+| Firewall y notificaciones | Inventario en consulta y aviso genérico con acciones tras instalar. | Verificar permisos limitados, presentación de Windows y activación fría y en caliente. |
 | Distribución | CI genera EXE, ZIP y SHA-256 tras las pruebas. | Firma digital y validación interactiva de instalación/desinstalación. |
 
 [Auditoría de la fase 4](PHASE_4_AUDIT.md) · [Pruebas de la fase 3](PHASE_3_VALIDATION.md)

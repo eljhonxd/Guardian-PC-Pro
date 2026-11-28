@@ -21,7 +21,7 @@ using Microsoft.Win32;
 namespace Guardian.UI;
 
 public sealed partial class MainViewModel(LocalStore store, MonitoringSession monitor, FolderMonitor folders,
-    WindowsEventSources eventSources, SystemInventory inventory, FileChangeRule fileRule,
+    WindowsEventSources eventSources, SystemInventory inventory,
     FolderAudit folderAudit, RemoteSessions remoteSessions, ApplicationFirewall applicationFirewall,
     KernelActivity kernelActivity, AdvancedEventSources advancedEventSources, SelfPerformance selfPerformance,
     BackgroundInventory backgroundInventory) : ObservableObject, IDisposable
@@ -53,7 +53,7 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
     private bool initialized;
 
     public event Action<bool>? ThemeChanged;
-    public event Action<SecurityEvent>? ShowAlert;
+    public event Action? ShowAlert;
     public event Action? ViewHistory;
 
     [ObservableProperty] private bool compactMenu;
@@ -82,6 +82,7 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
     [ObservableProperty] private string historyFilter = "";
     [ObservableProperty] private string historyPage = "";
     [ObservableProperty] private DateTime? historyFrom;
+    [ObservableProperty] private DateTime? historyTo;
     [ObservableProperty] private string severityFilter = "Todas";
     [ObservableProperty] private IReadOnlyList<double?> cpuTrend = [];
     [ObservableProperty] private IReadOnlyList<double?> memoryTrend = [];
@@ -132,6 +133,7 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
             MonitoredFolders = await Task.Run(store.GetFolders, lifetime.Token);
             await kernel.RecoverAsync();
             await LoadAuditScopeAsync();
+            await LoadAlertOptionsAsync();
             await ReloadHistoryAsync();
             await LoadWatchedAsync();
             await LoadFirewallAsync();
@@ -198,7 +200,6 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
                 current.Dispose();
                 sampling = null;
                 loop = null;
-                fileRule.Reset();
                 monitor.Reset();
                 IsMonitoring = false;
                 Status = "Monitorización en pausa";
@@ -231,14 +232,7 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
                 if (revision != selectionRevision) continue;
                 var observed = folders.Drain();
                 var now = DateTimeOffset.UtcNow;
-                var bursts = fileRule.Evaluate(now, current.FileChangeThreshold, MonitoredFolders, observed);
-                var changes = observed.DistinctBy(item => (item.Title, item.Evidence));
-                var storedChanges = current.KeepFileNames
-                    ? changes.Select(item => FileHistoryPrivacy.Minimize(item, true))
-                    : changes.GroupBy(item => (item.Title, item.Severity)).Select(group => group.First().Severity == Severity.Information
-                        ? group.First() with { Evidence = $"Cambios registrados en carpetas seleccionadas: {group.Count()}." }
-                        : group.First());
-                var files = storedChanges.Concat(bursts).ToArray();
+                var files = monitor.SummarizeFolderActivity(now, current, MonitoredFolders, observed, burstExclusions);
                 if (files.Length > 0) await Task.Run(() => store.Record(files, now), token);
                 token.ThrowIfCancellationRequested();
                 if (revision != selectionRevision) continue;
@@ -255,7 +249,7 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
                     AlertSummary = "Actividad por revisar";
                     if (!AlertsMuted && result.Time >= nextNotification)
                     {
-                        ShowAlert?.Invoke(recentAlert);
+                        ShowAlert?.Invoke();
                         nextNotification = result.Time.AddMinutes(2);
                     }
                 }
@@ -477,6 +471,9 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
     private TimelineQuery CurrentQuery(int limit = PageSize) => new(HistoryFilter,
         SeverityFilter == "Todas" ? null : (Severity)(Array.IndexOf(Severities.ToArray(), SeverityFilter) - 1),
         HistoryFrom is DateTime date ? new DateTimeOffset(DateTime.SpecifyKind(date, DateTimeKind.Local)).ToUniversalTime() : null,
+        ToUtc: HistoryTo is DateTime end && end.Date < DateTime.MaxValue.Date
+            ? new DateTimeOffset(DateTime.SpecifyKind(end.Date.AddDays(1).AddTicks(-1), DateTimeKind.Local)).ToUniversalTime()
+            : null,
         Offset: limit == PageSize ? historyOffset : 0, Limit: limit);
 
     private async Task ReloadHistoryAsync()
@@ -713,7 +710,8 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
             await Task.WhenAll(new[] { ScanYaraCommand.ExecutionTask, ExportHistoryCommand.ExecutionTask,
                 ExportApplicationReportCommand.ExecutionTask, SaveSettingsCommand.ExecutionTask,
                 RunSyntheticTestsCommand.ExecutionTask, ExportDiagnosticsCommand.ExecutionTask,
-                BackupDatabaseCommand.ExecutionTask, CompactDatabaseCommand.ExecutionTask }.OfType<Task>());
+                BackupDatabaseCommand.ExecutionTask, CompactDatabaseCommand.ExecutionTask,
+                SaveConnectionReferenceCommand.ExecutionTask, SaveBurstExclusionsCommand.ExecutionTask, ReadFirewallRulesCommand.ExecutionTask }.OfType<Task>());
         }
     }
 

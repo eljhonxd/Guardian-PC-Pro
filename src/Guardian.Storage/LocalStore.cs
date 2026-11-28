@@ -7,7 +7,7 @@ namespace Guardian.Storage;
 
 public sealed partial class LocalStore(string databasePath, IEventEvidenceProtection? evidenceProtection = null)
 {
-    public const int CurrentSchema = 5;
+    public const int CurrentSchema = 6;
 
     private const string EventBytes = "64+length(CAST(source AS BLOB))+length(CAST(application AS BLOB))+" +
         "length(CAST(title AS BLOB))+length(CAST(evidence AS BLOB))";
@@ -47,6 +47,12 @@ public sealed partial class LocalStore(string databasePath, IEventEvidenceProtec
             CREATE TABLE IF NOT EXISTS folders (path TEXT PRIMARY KEY COLLATE NOCASE);
             CREATE TABLE IF NOT EXISTS audit_scope (
                 path TEXT PRIMARY KEY COLLATE NOCASE REFERENCES folders(path) ON DELETE CASCADE
+            );
+            CREATE TABLE IF NOT EXISTS connection_references (
+                path TEXT PRIMARY KEY COLLATE NOCASE REFERENCES watched(path) ON DELETE CASCADE, payload BLOB NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS private_preferences (
+                name TEXT PRIMARY KEY, payload BLOB NOT NULL
             );
             CREATE TABLE IF NOT EXISTS integrity (
                 path TEXT PRIMARY KEY COLLATE NOCASE REFERENCES watched(path) ON DELETE CASCADE,

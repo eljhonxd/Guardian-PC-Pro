@@ -4,9 +4,11 @@ namespace Guardian.ThreatDetection;
 
 public sealed class FileChangeRule
 {
+    private readonly record struct PathChange(DateTimeOffset Time, DateTimeOffset? ExtensionChangedAt);
+
     private sealed class Window
     {
-        public readonly Dictionary<string, DateTimeOffset> Paths = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, PathChange> Paths = new(StringComparer.OrdinalIgnoreCase);
         public DateTimeOffset NextAlert;
     }
 
@@ -14,7 +16,7 @@ public sealed class FileChangeRule
     private static readonly TimeSpan Period = TimeSpan.FromSeconds(60);
 
     public IReadOnlyList<SecurityEvent> Evaluate(DateTimeOffset now, int threshold, IReadOnlyList<string> roots,
-        IReadOnlyList<SecurityEvent> changes)
+        IReadOnlyList<SecurityEvent> changes, BurstExclusions? exclusions = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(threshold, 10);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(threshold, 256);
@@ -24,21 +26,26 @@ public sealed class FileChangeRule
         {
             var root = roots[folderIndex];
             if (!observations.TryGetValue(root, out var window)) observations[root] = window = new Window();
-            foreach (var path in window.Paths.Where(entry => entry.Value < cutoff).Select(entry => entry.Key).ToArray())
+            foreach (var path in window.Paths.Where(entry => entry.Value.Time < cutoff).Select(entry => entry.Key).ToArray())
                 window.Paths.Remove(path);
 
-            string prefix = Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar;
+            string prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
             foreach (var change in changes)
             {
                 if (change.ObservedUtc < cutoff || change.Title is not ("Modificación" or "Renombrado" or "Eliminación") ||
-                    !change.Evidence.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                    !change.Evidence.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
+                    exclusions?.Matches(change.Evidence) == true || exclusions?.Matches(change.PreviousPath) == true) continue;
+                bool changedExtension = change.Title == "Renombrado" && change.PreviousPath is not null &&
+                    !string.Equals(Path.GetExtension(change.PreviousPath), Path.GetExtension(change.Evidence), StringComparison.OrdinalIgnoreCase);
+                if (window.Paths.TryGetValue(change.Evidence, out var earlier) && earlier.Time > change.ObservedUtc) continue;
                 if (window.Paths.Count < 512 || window.Paths.ContainsKey(change.Evidence))
-                    window.Paths[change.Evidence] = change.ObservedUtc;
+                    window.Paths[change.Evidence] = new(change.ObservedUtc, changedExtension ? change.ObservedUtc : earlier.ExtensionChangedAt);
             }
 
-            if (window.Paths.Count < threshold || now < window.NextAlert) continue;
+            int extensionChanges = window.Paths.Values.Count(item => item.ExtensionChangedAt >= cutoff);
+            if ((window.Paths.Count < threshold && extensionChanges < Math.Max(5, threshold / 2)) || now < window.NextAlert) continue;
             alerts.Add(new(now, "Windows · FileSystemWatcher", "", "Ráfaga de cambios en carpeta", Severity.Review,
-                $"Carpeta seleccionada {folderIndex + 1}. Rutas distintas con modificaciones, renombrados o eliminaciones: {window.Paths.Count} o más en 60 s. " +
+                $"Carpeta seleccionada {folderIndex + 1}. Rutas distintas con modificaciones, renombrados o eliminaciones: {window.Paths.Count} o más en 60 s. Renombrados con cambio de extensión observados: {extensionChanges}. " +
                 "Si coincide con una copia de seguridad, sincronización u otra actividad prevista, marca la alerta como revisada."));
             window.NextAlert = now.AddMinutes(5);
         }

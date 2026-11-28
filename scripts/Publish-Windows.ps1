@@ -19,7 +19,7 @@ try {
 
     dotnet publish src/Guardian.UI/Guardian.UI.csproj -c Release -r win-x64 --self-contained true -o $publish
     if ($LASTEXITCODE) { throw 'Falló la publicación para win-x64.' }
-    Copy-Item -LiteralPath 'docs/THIRD_PARTY_LICENSES.txt' -Destination $publish
+    Copy-Item -LiteralPath 'docs/THIRD_PARTY_LICENSES.txt','docs/WINDOWS_DESKTOP_GUIDE.html' -Destination $publish
     Compress-Archive -Path (Join-Path $publish '*') -DestinationPath $zip
     $deliverables = @($zip)
     if ($Installer) {

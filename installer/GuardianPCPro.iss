@@ -1,8 +1,8 @@
 ﻿[Setup]
 AppId={{0DBD4462-F16E-42BC-A74C-54B1E719DB44}
 AppName=Guardian PC Pro
-AppVersion=0.5.0
-VersionInfoVersion=0.5.0.0
+AppVersion=0.6.0
+VersionInfoVersion=0.6.0.0
 DefaultDirName={localappdata}\Programs\Guardian PC Pro
 DefaultGroupName=Guardian PC Pro
 DisableDirPage=no
@@ -32,10 +32,13 @@ Name: "startup"; Description: "Iniciar Guardian PC Pro al iniciar sesión"; Flag
 Source: "..\artifacts\win-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\Guardian PC Pro"; Filename: "{app}\GuardianPCPro.exe"
+Name: "{group}\Guardian PC Pro"; Filename: "{app}\GuardianPCPro.exe"; AppUserModelID: "Guardian.PCPro"
 Name: "{userdesktop}\Guardian PC Pro"; Filename: "{app}\GuardianPCPro.exe"; Tasks: desktopicon
 
 [Registry]
+Root: HKCU; Subkey: "Software\Classes\guardianpcpro-local"; ValueType: string; ValueData: "URL:Guardian PC Pro"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\guardianpcpro-local"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\guardianpcpro-local\shell\open\command"; ValueType: string; ValueData: """{app}\GuardianPCPro.exe"" ""%1"""
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "GuardianPCPro"; ValueData: """{app}\GuardianPCPro.exe"""; Flags: uninsdeletevalue; Tasks: startup
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "GuardianPCPro"; Flags: deletevalue; Tasks: not startup
 

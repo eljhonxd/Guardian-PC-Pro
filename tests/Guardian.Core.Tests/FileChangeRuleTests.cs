@@ -31,6 +31,27 @@ public sealed class FileChangeRuleTests
         Assert.Empty(rule.Evaluate(time, 10, [root], expired.Concat(outside).ToArray()));
     }
 
+    [Fact]
+    public void ExtensionRenamesAreCountedSeparatelyAndExclusionsAreBounded()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "guardian-synthetic");
+        string excluded = Path.Combine(root, "cache");
+        string sibling = Path.Combine(root, "cache-sibling");
+        var time = DateTimeOffset.FromUnixTimeSeconds(1_700_000_000);
+        var exclusions = new BurstExclusions([excluded], [".tmp"]);
+        SecurityEvent[] Renames(string directory, string from) => Enumerable.Range(0, 5).Select(i =>
+            new SecurityEvent(time, "Sintético", "", "Renombrado", Severity.Information,
+                Path.Combine(directory, $"file-{i}.changed"), PreviousPath: Path.Combine(directory, $"file-{i}{from}"))).ToArray();
+
+        var rule = new FileChangeRule();
+        Assert.Empty(rule.Evaluate(time, 10, [root], Renames(excluded, ".txt"), exclusions));
+        Assert.Empty(rule.Evaluate(time, 10, [root], Renames(sibling, ".tmp"), exclusions));
+        var alert = Assert.Single(rule.Evaluate(time, 10, [root], Renames(sibling, ".txt"), exclusions));
+        Assert.Equal(Severity.Review, alert.Severity);
+        Assert.Contains("observados: 5", alert.Evidence);
+        Assert.DoesNotContain(sibling, alert.Evidence);
+    }
+
     private static SecurityEvent Change(DateTimeOffset time, string path) =>
         new(time, "Sintético", "", "Modificación", Severity.Information, path);
 }

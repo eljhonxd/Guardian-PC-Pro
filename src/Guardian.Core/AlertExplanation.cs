@@ -17,6 +17,7 @@ public static class AlertExplanation
         {
             "Cambio de integridad · revisar" => "Comprueba si actualizaste la aplicación. Si el cambio es inesperado, revisa su origen y consulta Seguridad de Windows.",
             "Consumo sostenido de CPU" => "Comprueba si estabas actualizando, jugando o procesando archivos. Revisa el proceso en el Administrador de tareas si el consumo sigue alto.",
+            "Conexión fuera de la referencia" => "Comprueba si el destino pertenece a un servicio que esperabas usar. Añádelo a tu referencia solo si puedes reconocerlo.",
             "Cobertura incompleta" => "Consulta Diagnóstico de sensores y revisa qué carpeta o permiso ha cambiado.",
             "Ráfaga de cambios en carpeta" => "Comprueba si había una actualización, copia o sincronización en curso en esa carpeta.",
             _ when entry.Severity == Severity.Information => "Puedes comparar el aviso con la actividad que esperabas y marcarlo como revisado.",

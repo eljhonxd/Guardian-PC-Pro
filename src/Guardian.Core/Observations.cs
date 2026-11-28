@@ -18,7 +18,8 @@ public sealed record ResourceObservation(double? CpuPercent, double? MemoryPerce
 public enum Severity { Information, Low, Review, High, Confirmed }
 
 public sealed record SecurityEvent(DateTimeOffset ObservedUtc, string Source, string Application,
-    string Title, Severity Severity, string Evidence, long Id = 0, bool Reviewed = false)
+    string Title, Severity Severity, string Evidence, long Id = 0, bool Reviewed = false,
+    [property: System.Text.Json.Serialization.JsonIgnore] string? PreviousPath = null)
 {
     public string Classification => AlertExplanation.Classification(Severity);
     public string SafeAction => AlertExplanation.SafeAction(this);

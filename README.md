@@ -4,9 +4,9 @@ Guardian PC Pro es una aplicación de escritorio de seguridad defensiva para Win
 
 - Panel de actividad real con sensores explícitos y temas claro y oscuro.
 - Aplicaciones vigiladas por ruta, consulta de ejecutables y alertas de uso sostenido de CPU.
-- Monitorización voluntaria de carpetas, auditoría 4663 bajo demanda y alertas de ráfagas de cambios.
+- Monitorización voluntaria de carpetas y auditoría 4663. Alertas por cambios masivos y destinos TCP fuera de una referencia elegida.
 - SQLite local con filtros, exportación manual, revisión y retención configurable.
-- Consultas de Defender, sesiones RDP activas y políticas de privacidad. YARA opcional y bloqueo saliente reversible por aplicación.
+- Consultas de Defender, sesiones RDP activas y políticas de privacidad. YARA opcional, inventario de reglas del firewall y bloqueo saliente reversible por aplicación.
 
 El asistente de primer inicio ayuda a decidir qué observar. Diagnóstico de sensores muestra la cobertura y las fichas de aplicaciones ofrecen gráficos e informes locales. El trabajo principal se ejecuta localmente, sin cuenta ni telemetría. Consulta el [estado de funcionalidades](docs/FEATURE_STATUS.md) para conocer la cobertura y las validaciones pendientes.
 
@@ -40,3 +40,5 @@ Linux admite compilación cruzada mediante `EnableWindowsTargeting`. La ejecuci�
 - [Auditoría, regresiones y seguridad de 0.4.0](docs/PHASE_4_AUDIT.md)
 
 - [Diagnóstico local](docs/DIAGNOSTICS.md), [auditoría 0.5.0](docs/PHASE_5_AUDIT.md) y [requisitos para 1.0](docs/REQUIREMENTS_1_0.md)
+
+- [Auditoría 0.6.0](docs/PHASE_6_AUDIT.md) y [guía visual de pruebas de escritorio](docs/WINDOWS_DESKTOP_GUIDE.html)

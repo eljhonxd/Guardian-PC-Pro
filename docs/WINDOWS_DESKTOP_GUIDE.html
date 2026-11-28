@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pruebas de escritorio de Guardian PC Pro 0.6.0</title>
+<style>
+  :root { color-scheme: light dark; --paper: #f1f5ff; --card: #fff; --ink: #142039; --subtle: #405477; --border: #8b9cbc; --accent: #16458d; }
+  @media (prefers-color-scheme: dark) { :root { --paper: #101828; --card: #18243a; --ink: #f2f6ff; --subtle: #c2cfe6; --border: #6f84a7; --accent: #b1ccff; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.6 system-ui, sans-serif; }
+  main { max-width: 52rem; margin: auto; padding: clamp(1rem, 4vw, 2.5rem); }
+  h1, h2 { line-height: 1.17; }
+  h1 { font-size: clamp(2rem, 6vw, 3rem); margin: .5rem 0; }
+  section { background: var(--card); border: 1px solid var(--border); border-radius: 1rem; margin: 1.15rem 0; padding: 1rem clamp(1rem, 4vw, 1.6rem); }
+  nav ul { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; list-style: none; padding-left: 0; }
+  a { color: var(--accent); text-underline-offset: .2em; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  figure { margin: 1rem 0; }
+  figcaption, .hint { color: var(--subtle); }
+  .flow { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; margin-bottom: .35rem; }
+  .flow span:not([aria-hidden]), kbd { display: inline-block; border: 1px solid var(--border); border-radius: .5rem; padding: .15rem .5rem; color: var(--accent); font-weight: 650; }
+  pre { overflow: auto; border-left: .25rem solid var(--border); padding: .5rem .65rem; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: .4rem; text-align: left; border-bottom: 1px solid var(--border); }
+  @media print { body { color: #111; background: #fff; } section { background: #fff; break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p class="hint">Guardian PC Pro 0.6.0 · Windows 11 x64</p>
+  <h1>Prueba Guardian en tu escritorio</h1>
+  <p>Usa una cuenta normal y una carpeta vacía que te pertenezca. Los diagramas representan los botones que debes buscar. Guarda tus resultados en la tabla final.</p>
+</header>
+<nav aria-label="Pasos de la prueba"><ul>
+  <li><a href="#inicio">Preparar</a></li>
+  <li><a href="#sensores">Comprobar sensores</a></li>
+  <li><a href="#avisos">Revisar avisos</a></li>
+  <li><a href="#inventario">Consultar firewall</a></li>
+  <li><a href="#resultados">Registrar resultados</a></li>
+</ul></nav>
+<section id="inicio">
+  <h2>1. Prepara el paquete</h2>
+  <ol>
+    <li>Descarga el artefacto de GitHub Actions de la rama 0.6.0 y extrae el archivo que entrega GitHub. Dentro encontrarás el instalador, el ZIP portable y <code>SHA256SUMS.txt</code>.</li>
+    <li>Abre la carpeta en Terminal. Copia el comando y compara sus 64 caracteres con la línea del instalador. Cambia el nombre por <code>GuardianPCPro-Portable-x64.zip</code> si vas a usar el ZIP.</li>
+  </ol>
+  <pre><code>Get-FileHash .\GuardianPCPro-Setup-x64.exe -Algorithm SHA256</code></pre>
+  <p>Si el valor coincide, abre el instalador. Si eliges el ZIP, usa <strong>Extraer todo</strong> y abre <strong>GuardianPCPro.exe</strong> dentro de la carpeta extraída. Detén la prueba si un hash cambia o Windows bloquea la ejecución. El candidato carece de firma propia. Mantén SmartScreen y tu antivirus activados.</p>
+  <p>En el primer inicio deja ETW y Sysmon desactivados para la prueba básica. Actívalos en una prueba separada si ya tienes los permisos y los sensores disponibles.</p>
+</section>
+<section id="sensores">
+  <h2>2. Comprueba los sensores con datos de prueba</h2>
+  <figure><div class="flow"><span>Diagnóstico de sensores</span><span aria-hidden="true">→</span><span>Pruebas sintéticas</span><span aria-hidden="true">→</span><span>Iniciar pruebas</span></div>
+  <figcaption>Puedes abrir Diagnóstico con <kbd>Alt</kbd> + <kbd>D</kbd>.</figcaption></figure>
+  <p>El asistente crea un archivo inocuo y usa una conexión dentro del propio equipo. Revisa los estados que aparecen en esta pantalla. Si un sensor carece de permisos, apunta qué función quedó sin probar.</p>
+</section>
+<section id="avisos">
+  <h2>3. Provoca un aviso de archivos que puedas explicar</h2>
+  <figure><div class="flow"><span>Monitor de archivos</span><span aria-hidden="true">→</span><span>Seleccionar carpeta</span><span aria-hidden="true">→</span><span>Historial</span></div>
+  <figcaption>Historial se abre con <kbd>Alt</kbd> + <kbd>H</kbd>.</figcaption></figure>
+  <ol>
+    <li>Crea una carpeta de prueba. En Configuración, guarda temporalmente el umbral de rutas por minuto en 10 y comprueba que Guardian esté monitorizando.</li>
+    <li>Crea cinco archivos de texto vacíos. En el Explorador, activa la visualización de extensiones y renombra los cinco de <code>.txt</code> a <code>.prueba</code> en menos de un minuto. Espera una muestra y busca <strong>Ráfaga de cambios en carpeta</strong>.</li>
+    <li>Si instalaste Guardian, deja que Windows muestre el aviso y prueba <strong>Ver historial</strong> y <strong>Ver sensores</strong> con avisos separados. Si una notificación no sale, revisa el modo No molestar, el silenciamiento de Guardian y los permisos de notificaciones de Windows. El ZIP ofrece el aviso de bandeja.</li>
+    <li>En Configuración, guarda <code>.prueba</code> en las exclusiones de cambios masivos y repite con nuevos archivos. Busca sus cambios normales en el historial y comprueba si se generó un aviso nuevo. Deja pasar cinco minutos entre avisos para respetar la espera de la regla.</li>
+    <li>Vuelve a tus preferencias originales, elimina la exclusión de prueba y deja de vigilar la carpeta temporal.</li>
+  </ol>
+  <p>En una aplicación conocida puedes guardar una referencia en <strong>Aplicaciones vigiladas → Conexiones → Referencia de destinos habituales</strong>. Revisa la IP y el puerto antes de guardar. Una lista vacía desactiva el aviso. Cambios legítimos de servidor pueden producir un aviso para revisar.</p>
+</section>
+<section id="inventario">
+  <h2>4. Consulta las reglas visibles</h2>
+  <figure><div class="flow"><span>Firewall</span><span aria-hidden="true">→</span><span>Inventario de reglas</span><span aria-hidden="true">→</span><span>Consultar reglas</span></div>
+  <figcaption>La tabla muestra dirección, acción, perfiles, protocolo y aplicación cuando Windows facilita esos datos.</figcaption></figure>
+  <p>Busca una regla por nombre. Si Windows limita la consulta, anota el estado. En esta prueba basta con consultar y buscar.</p>
+</section>
+<section id="resultados">
+  <h2>5. Registra el resultado de tu equipo</h2>
+  <p>Usa <strong>Pasa</strong>, <strong>Falla</strong> o <strong>Pendiente</strong>. Si compartes evidencias, oculta nombres, direcciones y rutas personales.</p>
+  <table><thead><tr><th scope="col">Qué probar</th><th scope="col">Resultado</th><th scope="col">Observación</th></tr></thead><tbody>
+    <tr><th scope="row">Hash y apertura con cuenta normal</th><td></td><td></td></tr>
+    <tr><th scope="row">Prueba sintética y cobertura</th><td></td><td></td></tr>
+    <tr><th scope="row">Avisos, exclusiones y acciones nativas</th><td></td><td></td></tr>
+    <tr><th scope="row">Consulta del firewall</th><td></td><td></td></tr>
+    <tr><th scope="row">Teclado, Narrador, contraste y escala al 200 %</th><td></td><td></td></tr>
+    <tr><th scope="row">Pausa, minimización y salida desde la bandeja</th><td></td><td></td></tr>
+    <tr><th scope="row">Defender o Kaspersky activos durante la prueba</th><td></td><td></td></tr>
+  </tbody></table>
+  <p class="hint">La aceptación completa también cubre ETW, Sysmon, RDP, auditoría de carpetas, actualizaciones y sesiones largas. Consulta <strong>WINDOWS_TESTING.md</strong> en el informe de auditoría.</p>
+</section>
+</main>
+</body>
+</html>

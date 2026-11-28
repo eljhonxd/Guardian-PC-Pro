@@ -40,12 +40,14 @@ jobs:
         with:
           name: GuardianPCPro-auditoria-seguridad
           path: |
+            docs/PHASE_6_AUDIT.md
             docs/PHASE_5_AUDIT.md
             docs/DIAGNOSTICS.md
             docs/REQUIREMENTS_1_0.md
             docs/INSTALLATION.md
             docs/SECURITY.md
             docs/WINDOWS_TESTING.md
+            docs/WINDOWS_DESKTOP_GUIDE.html
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
@@ -84,4 +86,27 @@ jobs:
                   ./scripts/Update-Guardian.ps1 -InstallerPath $path -ExpectedSha256 $expected
               }
               Write-Output "Descarga e integridad verificadas: $file"
+          }
+
+      - name: Comprobar instalación y registro local de avisos
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'guardian-download-verification/GuardianPCPro-Setup-x64.exe'
+          $target = Join-Path $env:RUNNER_TEMP 'guardian-install-smoke'
+          $key = 'HKCU:\Software\Classes\guardianpcpro-local\shell\open\command'
+          $quiet = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
+          $setup = Start-Process -FilePath $installer -ArgumentList ($quiet + ('/DIR="{0}"' -f $target)) -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "La instalación devolvió $($setup.ExitCode)." }
+          try {
+              $provided = (Get-Item -LiteralPath $key).GetValue('')
+              $expected = '"{0}" "%1"' -f (Join-Path $target 'GuardianPCPro.exe')
+              if ($provided -ne $expected -or -not (Test-Path -LiteralPath (Join-Path $target 'WINDOWS_DESKTOP_GUIDE.html'))) {
+                  throw 'El instalador omitió el registro local de avisos o la guía de escritorio.'
+              }
+          } finally {
+              $uninstaller = Join-Path $target 'unins000.exe'
+              $removed = Start-Process -FilePath $uninstaller -ArgumentList $quiet -Wait -PassThru
+              if ($removed.ExitCode -ne 0 -or (Test-Path -LiteralPath $key)) {
+                  throw 'La desinstalación no retiró el registro local de avisos.'
+              }
           }

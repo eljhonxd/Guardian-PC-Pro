@@ -37,7 +37,7 @@ public sealed class FolderMonitor : IDisposable
                 watcher.Created += (_, e) => Capture(currentGeneration, e.FullPath, "Creación");
                 watcher.Changed += (_, e) => Capture(currentGeneration, e.FullPath, "Modificación");
                 watcher.Deleted += (_, e) => Capture(currentGeneration, e.FullPath, "Eliminación");
-                watcher.Renamed += (_, e) => Capture(currentGeneration, e.FullPath, "Renombrado");
+                watcher.Renamed += (_, e) => Capture(currentGeneration, e.FullPath, "Renombrado", e.OldFullPath);
                 watcher.Error += (_, _) => NoteLoss(currentGeneration);
                 watcher.EnableRaisingEvents = true;
                 watchers.Add(watcher);
@@ -60,14 +60,14 @@ public sealed class FolderMonitor : IDisposable
             : $"Carpetas activas: {watchers.Count}. Inaccesibles: {unavailable}.";
     }
 
-    private void Capture(int sourceGeneration, string path, string title)
+    private void Capture(int sourceGeneration, string path, string title, string? previousPath = null)
     {
         lock (gate)
         {
             if (sourceGeneration != generation) return;
             if (queue.Count >= Capacity) { FlagLoss(); return; }
             queue.Enqueue(new(DateTimeOffset.UtcNow, "Windows · FileSystemWatcher", "", title,
-                Severity.Information, path));
+                Severity.Information, path, PreviousPath: previousPath));
         }
     }
 

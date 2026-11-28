@@ -19,7 +19,9 @@ public partial class App : Application
     private ServiceProvider? services;
     private Mutex? instance;
 
-    protected override void OnStartup(StartupEventArgs e)
+    private readonly CancellationTokenSource activationLifetime = new();
+
+    protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) || RuntimeInformation.OSArchitecture != Architecture.X64)
@@ -31,10 +33,14 @@ public partial class App : Application
         }
 
         using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+        AlertDestination? destination = NativeAlertNotifications.Parse(e.Args);
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        string pipeName = $"GuardianPCPro-Alerts-{identity.User?.Value}-{process.SessionId}";
         instance = new Mutex(false, $@"Local\GuardianPCPro-{identity.User?.Value}", out bool first);
         if (!first)
         {
-            MessageBox.Show("Guardian PC Pro ya está abierto. Puedes acceder desde la bandeja.", "Guardian PC Pro",
+            if (destination is { } target) await AlertActivationChannel.ForwardAsync(pipeName, target);
+            else MessageBox.Show("Guardian PC Pro ya está abierto. Puedes acceder desde la bandeja.", "Guardian PC Pro",
                 MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown();
             return;
@@ -47,7 +53,6 @@ public partial class App : Application
             .AddSingleton<INetworkSensor, NetworkSensor>()
             .AddSingleton<IResourceSensor, ResourceSensor>()
             .AddSingleton<SustainedCpuRule>()
-            .AddSingleton<FileChangeRule>()
             .AddSingleton<MonitoringSession>()
             .AddSingleton<FolderMonitor>()
             .AddSingleton<WindowsEventSources>()
@@ -62,12 +67,22 @@ public partial class App : Application
             .AddSingleton<MainViewModel>()
             .AddSingleton<MainWindow>()
             .BuildServiceProvider();
-        MainWindow = services.GetRequiredService<MainWindow>();
-        MainWindow.Show();
+        var window = services.GetRequiredService<MainWindow>();
+        MainWindow = window;
+        window.Show();
+        if (destination is { } requested) window.OpenNotification(requested);
+        var activationToken = activationLifetime.Token;
+        _ = AlertActivationChannel.ListenAsync(pipeName, target =>
+        {
+            _ = Dispatcher.InvokeAsync(() => window.OpenNotification(target), cancellationToken: activationToken,
+                priority: System.Windows.Threading.DispatcherPriority.Normal);
+        }, activationToken);
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        activationLifetime.Cancel();
+        activationLifetime.Dispose();
         services?.Dispose();
         instance?.Dispose();
         base.OnExit(e);

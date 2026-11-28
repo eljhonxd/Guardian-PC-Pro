@@ -325,29 +325,58 @@
             </TabItem>
             <TabItem Header="Firewall" ToolTip="Firewall" Tag="">
                 <DockPanel>
-                    <StackPanel DockPanel.Dock="Top">
-                        <TextBlock Text="Firewall" Style="{StaticResource Title}"/>
-                        <TextBlock Style="{StaticResource Muted}" Text="Guardian administra un bloqueo saliente reversible por ejecutable. Windows aplica las reglas de los perfiles y políticas vigentes."/>
-                        <WrapPanel Margin="0,0,0,10">
-                            <Button Content="Actualizar perfiles" Command="{Binding ReadFirewallCommand}"/>
-                        </WrapPanel>
-                        <TextBlock Style="{StaticResource Muted}" Text="{Binding FirewallSummary}"/>
-                        <TextBox Text="{Binding FirewallExecutable, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8"
-                                 AutomationProperties.Name="Ruta del ejecutable en el firewall"/>
-                        <WrapPanel Margin="0,0,0,10">
-                            <Button Content="Elegir aplicación" Command="{Binding ChooseFirewallExecutableCommand}"/>
-                            <Button Content="Consultar bloqueo" Command="{Binding ReadAppRuleCommand}"/>
-                            <Button Content="Bloquear salida" Command="{Binding ChangeAppRuleCommand}" CommandParameter="add"/>
-                            <Button Content="Revertir bloqueo" Command="{Binding ChangeAppRuleCommand}" CommandParameter="remove"/>
-                        </WrapPanel>
-                        <TextBlock Style="{StaticResource Muted}" Text="{Binding AppRuleStatus}"/>
-                    </StackPanel>
-                    <DataGrid ItemsSource="{Binding FirewallProfiles}">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="Perfil activo" Binding="{Binding Name, Mode=OneWay, TargetNullValue=—}" Width="*"/>
-                            <DataGridTextColumn Header="Habilitado" Binding="{Binding Enabled, Mode=OneWay, TargetNullValue=—}" Width="140"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
+                    <TextBlock DockPanel.Dock="Top" Text="Firewall" Style="{StaticResource Title}"/>
+                    <TabControl Style="{StaticResource DetailTabs}">
+                        <TabItem Header="Perfiles y bloqueo propio" Style="{StaticResource DetailTab}">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Top">
+                                    <TextBlock Style="{StaticResource Muted}" Text="Guardian administra un bloqueo saliente reversible por ejecutable. Windows aplica las reglas de los perfiles y políticas vigentes."/>
+                                    <WrapPanel Margin="0,0,0,10">
+                                        <Button Content="Actualizar perfiles" Command="{Binding ReadFirewallCommand}"/>
+                                    </WrapPanel>
+                                    <TextBlock Style="{StaticResource Muted}" Text="{Binding FirewallSummary}"/>
+                                    <TextBox Text="{Binding FirewallExecutable, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8"
+                                             AutomationProperties.Name="Ruta del ejecutable en el firewall"/>
+                                    <WrapPanel Margin="0,0,0,10">
+                                        <Button Content="Elegir aplicación" Command="{Binding ChooseFirewallExecutableCommand}"/>
+                                        <Button Content="Consultar bloqueo" Command="{Binding ReadAppRuleCommand}"/>
+                                        <Button Content="Bloquear salida" Command="{Binding ChangeAppRuleCommand}" CommandParameter="add"/>
+                                        <Button Content="Revertir bloqueo" Command="{Binding ChangeAppRuleCommand}" CommandParameter="remove"/>
+                                    </WrapPanel>
+                                    <TextBlock Style="{StaticResource Muted}" Text="{Binding AppRuleStatus}"/>
+                                </StackPanel>
+                                <DataGrid ItemsSource="{Binding FirewallProfiles}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Perfil activo" Binding="{Binding Name, Mode=OneWay, TargetNullValue=—}" Width="*"/>
+                                        <DataGridTextColumn Header="Habilitado" Binding="{Binding Enabled, Mode=OneWay, TargetNullValue=—}" Width="140"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </DockPanel>
+                        </TabItem>
+                        <TabItem Header="Inventario de reglas" Style="{StaticResource DetailTab}">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Top">
+                                    <TextBlock Style="{StaticResource Muted}" Text="Consulta las reglas visibles para tu cuenta. Windows decide qué reglas se aplican a cada conexión."/>
+                                    <WrapPanel Margin="0,0,0,8">
+                                        <Button Content="Consultar reglas" Command="{Binding ReadFirewallRulesCommand}"/>
+                                        <TextBox Width="210" Text="{Binding FirewallRuleFilter, UpdateSourceTrigger=PropertyChanged}" ToolTip="Buscar por regla o ruta de aplicación" AutomationProperties.Name="Buscar por regla o ruta de aplicación"/>
+                                    </WrapPanel>
+                                    <TextBlock Style="{StaticResource Muted}" Text="{Binding FirewallRuleStatus}" AutomationProperties.LiveSetting="Polite"/>
+                                </StackPanel>
+                                <DataGrid ItemsSource="{Binding FirewallRules}" AutomationProperties.Name="Reglas del firewall visibles">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Regla" Binding="{Binding Name, Mode=OneWay}" Width="180"/>
+                                        <DataGridTextColumn Header="Dirección" Binding="{Binding Direction, Mode=OneWay}" Width="82"/>
+                                        <DataGridTextColumn Header="Acción" Binding="{Binding Action, Mode=OneWay}" Width="82"/>
+                                        <DataGridCheckBoxColumn Header="Habilitada" Binding="{Binding Enabled, Mode=OneWay}" Width="84"/>
+                                        <DataGridTextColumn Header="Perfiles" Binding="{Binding Profiles, Mode=OneWay}" Width="110"/>
+                                        <DataGridTextColumn Header="Protocolo" Binding="{Binding Protocol, Mode=OneWay}" Width="76"/>
+                                        <DataGridTextColumn Header="Aplicación" Binding="{Binding Application, Mode=OneWay}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </DockPanel>
+                        </TabItem>
+                    </TabControl>
                 </DockPanel>
             </TabItem>
             <TabItem Header="Historial" ToolTip="Historial" Tag="" x:Name="HistoryTab">
@@ -358,6 +387,7 @@
                             <TextBox Width="290" Margin="0,0,8,0" AutomationProperties.Name="Buscar por aplicación o actividad" ToolTip="Buscar por aplicación o actividad" Text="{Binding HistoryFilter, UpdateSourceTrigger=PropertyChanged}"/>
                             <ComboBox Width="136" Margin="0,0,8,0" ItemsSource="{Binding Severities}" SelectedItem="{Binding SeverityFilter}" AutomationProperties.Name="Gravedad"/>
                             <DatePicker Width="132" Margin="0,0,8,0" SelectedDate="{Binding HistoryFrom}" ToolTip="Fecha inicial" AutomationProperties.Name="Fecha inicial"/>
+                            <DatePicker Width="132" Margin="0,0,8,0" SelectedDate="{Binding HistoryTo}" ToolTip="Fecha final inclusive" AutomationProperties.Name="Fecha final inclusive"/>
                             <Button Content="Filtrar" Command="{Binding SearchHistoryCommand}"/>
                         </WrapPanel>
                         <WrapPanel Margin="0,0,0,10">
@@ -454,7 +484,7 @@
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-            <TabItem Header="Diagnóstico de sensores" ToolTip="Diagnóstico de sensores" Tag="&#xE946;">
+            <TabItem x:Name="DiagnosticsTab" Header="Diagnóstico de sensores" ToolTip="Diagnóstico de sensores" Tag="&#xE946;">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top">
                         <TextBlock Text="Diagnóstico de sensores" Style="{StaticResource Title}"/>
@@ -562,6 +592,17 @@
                                     <TextBlock DockPanel.Dock="Left" Width="215" VerticalAlignment="Center" Text="Cuota lógica del historial · MiB"/>
                                     <TextBox Width="85" AutomationProperties.Name="Cuota lógica del historial en MiB" Text="{Binding HistoryMiB, UpdateSourceTrigger=PropertyChanged}"/>
                                 </DockPanel>
+                                <Expander Header="Exclusiones de alertas por cambios masivos" Margin="0,4,0,10">
+                                    <StackPanel Margin="8">
+                                        <TextBlock Style="{StaticResource Muted}" Text="Excluye subcarpetas vigiladas o extensiones concretas del aviso por cambios masivos. El monitor conserva su cobertura."/>
+                                        <TextBlock Text="Una carpeta propia por línea"/>
+                                        <TextBox Height="64" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Text="{Binding ExcludedFolders, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Carpetas excluidas de cambios masivos"/>
+                                        <Button Content="Elegir carpeta" Command="{Binding ChooseExcludedFolderCommand}" HorizontalAlignment="Left"/>
+                                        <TextBlock Text="Extensiones separadas por coma, por ejemplo .tmp, .bak"/>
+                                        <TextBox Text="{Binding ExcludedExtensions, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Extensiones excluidas de cambios masivos"/>
+                                        <Button Content="Guardar exclusiones" Command="{Binding SaveBurstExclusionsCommand}" HorizontalAlignment="Left"/>
+                                    </StackPanel>
+                                </Expander>
                                 <CheckBox Foreground="{DynamicResource TextBrush}" IsChecked="{Binding UseEtw}" Margin="0,4"
                                           Content="Activar ETW para disco y red de aplicaciones vigiladas"/>
                                 <TextBlock Style="{StaticResource Muted}" Text="ETW requiere permisos del sistema. Guardian conserva solo contadores de los procesos vigilados cuya identidad pudo corroborar."/>
@@ -610,7 +651,21 @@
                                 </TabItem>
                                 <TabItem Header="Conexiones" Style="{StaticResource DetailTab}">
                                     <DockPanel>
-                                        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Muted}" Text="El tiempo indica continuidad entre muestras de IP Helper."/>
+                                        <StackPanel DockPanel.Dock="Top">
+                                            <TextBlock Style="{StaticResource Muted}" Text="El tiempo indica continuidad entre muestras de IP Helper."/>
+                                            <Expander Header="Referencia de destinos habituales" Margin="0,0,0,8">
+                                                <StackPanel Margin="8">
+                                                    <TextBlock Style="{StaticResource Muted}" Text="Incluye los destinos TCP que reconoces. Escribe una IP y puerto por línea. Usa corchetes para IPv6. Una lista vacía desactiva este aviso."/>
+                                                    <WrapPanel>
+                                                        <Button Content="Cargar referencia" Command="{Binding LoadConnectionReferenceCommand}"/>
+                                                        <Button Content="Tomar destinos visibles" Command="{Binding CaptureConnectionReferenceCommand}"/>
+                                                        <Button Content="Guardar referencia" Command="{Binding SaveConnectionReferenceCommand}"/>
+                                                    </WrapPanel>
+                                                    <TextBox Height="62" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Text="{Binding ReferenceText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Destinos habituales. Una dirección IP y puerto por línea"/>
+                                                    <TextBlock Style="{StaticResource Muted}" Text="{Binding ReferenceStatus}" AutomationProperties.LiveSetting="Polite"/>
+                                                </StackPanel>
+                                            </Expander>
+                                        </StackPanel>
                                     <DataGrid ItemsSource="{Binding AppConnections}">
                                     <DataGrid.Columns>
                                     <DataGridTextColumn Header="PID" Binding="{Binding Pid, Mode=OneWay, TargetNullValue=—}" Width="60"/>

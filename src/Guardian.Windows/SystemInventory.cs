@@ -8,7 +8,7 @@ namespace Guardian.Windows;
 public sealed record StartupItem(string Name, string Command, string Source);
 public sealed record FirewallProfile(string Name, bool Enabled);
 
-public sealed class SystemInventory
+public sealed partial class SystemInventory
 {
     public SensorResult<IReadOnlyList<StartupItem>> ReadStartup()
     {

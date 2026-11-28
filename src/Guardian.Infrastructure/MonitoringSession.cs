@@ -17,6 +17,8 @@ public sealed class MonitoringSession(IProcessSensor processes, INetworkSensor n
 {
     private DateTimeOffset? lastMaintenance;
     private readonly ConnectionObservations connectionHistory = new();
+    private readonly UnexpectedConnectionRule connectionRule = new();
+    private readonly FileChangeRule fileRule = new();
 
     public Snapshot Collect(GuardianSettings settings, CancellationToken token)
     {
@@ -33,7 +35,9 @@ public sealed class MonitoringSession(IProcessSensor processes, INetworkSensor n
         };
 
         var watched = store.GetWatched();
-        var alerts = detector.Evaluate(time, settings.IntervalSeconds, watched, process.Data);
+        var alerts = detector.Evaluate(time, settings.IntervalSeconds, watched, process.Data)
+            .Concat(connectionRule.Evaluate(time, settings.IntervalSeconds, store.GetConnectionReferences(), process.Data, connections))
+            .ToArray();
         var byPath = process.Data.ToLookup(item => item.Executable, StringComparer.OrdinalIgnoreCase);
         var byOwner = connections.Data.Where(item => item.OwnerStartedUtc.HasValue)
             .ToLookup(item => (item.Pid, item.OwnerStartedUtc));
@@ -61,7 +65,7 @@ public sealed class MonitoringSession(IProcessSensor processes, INetworkSensor n
 
         token.ThrowIfCancellationRequested();
         if (newPeaks.Count > 0) store.UpdatePeaks(newPeaks);
-        if (alerts.Count > 0 || lastMaintenance is null || time - lastMaintenance >= TimeSpan.FromHours(1))
+        if (alerts.Length > 0 || lastMaintenance is null || time - lastMaintenance >= TimeSpan.FromHours(1))
         {
             store.Record(alerts, time);
             lastMaintenance = time;
@@ -69,9 +73,26 @@ public sealed class MonitoringSession(IProcessSensor processes, INetworkSensor n
         return new(time, process, connections, resource, activities, alerts);
     }
 
+    public SecurityEvent[] SummarizeFolderActivity(DateTimeOffset now, GuardianSettings settings,
+        IReadOnlyList<string> scopes, IReadOnlyList<SecurityEvent> observed, BurstExclusions exclusions)
+    {
+        var bursts = fileRule.Evaluate(now, settings.FileChangeThreshold, scopes, observed, exclusions);
+        var changes = observed.DistinctBy(item => (item.Title, item.Evidence));
+        var stored = settings.KeepFileNames
+            ? changes.Select(item => FileHistoryPrivacy.Minimize(item, true))
+            : changes.GroupBy(item => (item.Title, item.Severity)).Select(group => group.First().Severity == Severity.Information
+                ? group.First() with { Evidence = $"Cambios registrados en carpetas seleccionadas: {group.Count()}." }
+                : group.First());
+        return stored.Concat(bursts).Select(item => item with { PreviousPath = null }).ToArray();
+    }
+
+    public void ResetFileAlerts() => fileRule.Reset();
+
     public void Reset()
     {
         connectionHistory.Clear();
+        connectionRule.Reset();
+        ResetFileAlerts();
         processes.Reset();
         resources.Reset();
         detector.Reset();

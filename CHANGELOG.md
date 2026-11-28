@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## 0.6.0 · Candidato a validación
+
+- Referencias de conexiones TCP por aplicación, inventario de firewall en consulta y exclusiones para avisos por cambios masivos.
+- Notificaciones de Windows con acciones locales tras instalar y aviso de bandeja en el ZIP.
+- Esquema SQLite 6 con nuevas preferencias protegidas, filtros de historial inclusivos y guía visual para escritorio.
+
 ## 0.5.0 · Preestable
 
 - Centro de diagnóstico local, JSON por lista cerrada y pruebas sintéticas aisladas.
