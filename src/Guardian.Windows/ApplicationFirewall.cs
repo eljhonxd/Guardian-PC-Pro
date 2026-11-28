@@ -51,7 +51,11 @@ public sealed class ApplicationFirewall
         try
         {
             try { existing = rules.Item(name); }
-            catch (COMException error) when (error.HResult is unchecked((int)0x80070002) or unchecked((int)0x80070490)) { return false; }
+            // COM interop can translate ERROR_FILE_NOT_FOUND to FileNotFoundException.
+            catch (Exception error) when (error.HResult is unchecked((int)0x80070002) or unchecked((int)0x80070490))
+            {
+                return false;
+            }
             if (existing is null) return false;
             dynamic rule = existing;
             if ((string)rule.Grouping != Group || (string)rule.Description != Description ||
