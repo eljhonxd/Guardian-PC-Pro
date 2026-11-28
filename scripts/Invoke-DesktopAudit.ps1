@@ -113,6 +113,7 @@ function Invoke-ExtraDesktopAudit {
     }
     Run-Case 'Consentimiento y revocación de auditoría sobre la carpeta sintética' {
         Open-Section 'Monitor de archivos'
+        Open-Detail 'Auditoría en directo'
         $folder = Wait-Until { Find-Cell $script:main 'GuardianFixture-Cloud' } 'El ámbito sintético no se mostró.'
         $item = $folder
         $walker = [Windows.Automation.TreeWalker]::RawViewWalker
@@ -130,6 +131,7 @@ function Invoke-ExtraDesktopAudit {
         finally {
             Press-UiButton $script:main 'Revocar autorización'
             Send-AuditConfirmation 'Confirmar ámbito de auditoría' 6
+            Open-Detail 'Auditoría en directo'
             [void](Wait-Until { Find-Cell $script:main 'Carpetas autorizadas: 0.' } 'La revocación no se mostró.')
         }
         'Guardian consultó el canal local bajo consentimiento explícito. Windows conserva su SACL y sus políticas.'
