@@ -123,7 +123,16 @@ function Invoke-ExtraDesktopAudit {
         Set-LocalFileDialog $document
         $confirmation = Wait-Until { Window-DialogHandle $script:mainHandle } 'No apareció la confirmación YARA.'
         Confirm-Dialog $confirmation @('Sí','Yes','&Yes','&Sí')
-        [void](Wait-Until { Find-Cell $script:main 'GuardianAuditFixture' } 'El resultado no incluyó la coincidencia.' 24)
+        try {
+            [void](Wait-Until { Find-Cell $script:main 'GuardianAuditFixture' } 'El resultado no incluyó la coincidencia.' 24)
+        }
+        catch {
+            $names = @($script:main.FindAll($scope::Descendants, [Windows.Automation.PropertyCondition]::new(
+                $elementType::ControlTypeProperty, $controlType::Text)) |
+                Where-Object { -not $_.Current.IsOffscreen } | ForEach-Object { $_.Current.Name })
+            if ([GuardianDesktopNative]::IsForeground($script:mainHandle)) { [void](Save-Png $script:main '23-yara-error-observado') }
+            throw ('Evaluación YARA sin confirmar. Texto visible: ' + ($names -join ' | '))
+        }
         [void](Save-Png $script:main '23-yara-resultado')
     }
     Run-Case 'Historial con filtro, exportación JSON y cancelación' {
