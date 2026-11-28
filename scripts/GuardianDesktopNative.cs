@@ -130,6 +130,47 @@ public static class GuardianDesktopNative
         return GetProcessIoCounters(process, out counters) ? new[] { counters.ReadBytes, counters.WriteBytes } : null;
     }
 
+    [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr window);
+
+    // DEVMODEW has a fixed header on both Windows architectures. Initialize dmSize before each query.
+    [StructLayout(LayoutKind.Explicit, Size = 220)]
+    private struct DisplayMode
+    {
+        [FieldOffset(68)] public ushort Size;
+        [FieldOffset(72)] public uint Fields;
+        [FieldOffset(172)] public uint Width;
+        [FieldOffset(176)] public uint Height;
+    }
+
+    [DllImport("user32.dll", EntryPoint = "EnumDisplaySettingsW", CharSet = CharSet.Unicode)]
+    private static extern bool EnumDisplaySettings(string device, int index, ref DisplayMode mode);
+    [DllImport("user32.dll", EntryPoint = "ChangeDisplaySettingsW", CharSet = CharSet.Unicode)]
+    private static extern int ChangeDisplaySettings(ref DisplayMode mode, uint flags);
+
+    public static string[] AvailableResolutions()
+    {
+        var values = new System.Collections.Generic.HashSet<string>();
+        for (int i = 0; i < 512; i++)
+        {
+            var mode = new DisplayMode { Size = 220 };
+            if (!EnumDisplaySettings(null, i, ref mode)) break;
+            values.Add(mode.Width + "x" + mode.Height);
+        }
+        var result = new string[values.Count];
+        values.CopyTo(result);
+        return result;
+    }
+
+    public static bool SetResolution(uint width, uint height)
+    {
+        var mode = new DisplayMode { Size = 220 };
+        if (!EnumDisplaySettings(null, -1, ref mode)) return false;
+        if (mode.Width == width && mode.Height == height) return true;
+        var requested = new DisplayMode { Size = 220, Fields = 0x180000, Width = width, Height = height };
+        return ChangeDisplaySettings(ref requested, 2) == 0 &&
+            ChangeDisplaySettings(ref requested, 0) == 0;
+    }
+
     public static void EnablePerMonitorDpi()
     {
         SetProcessDpiAwarenessContext(new IntPtr(-4));

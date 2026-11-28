@@ -17,6 +17,41 @@
     }
 }
 
+function Measure-DisplayCoverage {
+    $available = [GuardianDesktopNative]::AvailableResolutions()
+    $initial = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $tested = [Collections.Generic.List[object]]::new()
+    try {
+        foreach ($size in '1024x768','1280x720','1920x1080','2560x1440','3840x2160') {
+            $width, $height = $size.Split('x')
+            if ($size -notin $available -or -not [GuardianDesktopNative]::SetResolution($width, $height)) {
+                $tested.Add([pscustomobject]@{ resolucion=$size; dpi=$null; estado='PENDIENTE'; detalle='Modo rechazado o ausente en este adaptador.' })
+                continue
+            }
+            [GuardianDesktopNative]::Show($script:mainHandle, 3)
+            Focus-Window $script:mainHandle
+            Open-Section 'Panel principal'
+            Start-Sleep -Milliseconds 400
+            $actual = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+            if ($actual.Width -ne [int]$width -or $actual.Height -ne [int]$height) {
+                $tested.Add([pscustomobject]@{ resolucion=$size; dpi=$null; estado='PENDIENTE'; detalle="Windows renderizó $($actual.Width)x$($actual.Height)." })
+                continue
+            }
+            $dpi = [GuardianDesktopNative]::GetDpiForWindow($script:mainHandle)
+            [void](Save-Png $script:main "21-panel-$size")
+            Open-Section 'Configuración'
+            [void](Assert-Visible $script:main 'Usar Liquid Glass Light' $controlType::CheckBox)
+            [void](Save-Png $script:main "22-configuracion-$size")
+            $tested.Add([pscustomobject]@{ resolucion=$size; dpi=$dpi; estado='PASA'; detalle='Panel y Configuración renderizados.' })
+        }
+    }
+    finally {
+        [void][GuardianDesktopNative]::SetResolution($initial.Width, $initial.Height)
+        $tested | Export-Csv -Encoding UTF8 -NoTypeInformation (Join-Path $OutputDirectory 'resoluciones.csv')
+    }
+    $tested | ForEach-Object { "$($_.resolucion) $($_.estado) DPI $($_.dpi)." }
+}
+
 function Invoke-ExtraDesktopAudit {
     Run-Case 'Propiedades del proceso con SHA-256 real' {
         Open-Section 'Procesos'
@@ -54,6 +89,28 @@ function Invoke-ExtraDesktopAudit {
             Find-Control $script:main '' $controlType::DataItem -Visible
         } 'No se observaron filas de servicios o tareas.' 30)
         [void](Save-Png $script:main '18-servicios-tareas')
+    }
+    Run-Case 'YARA local con patrón y documento inocuos' {
+        if (-not $env:GUARDIAN_YARA_FIXTURE) { throw 'El runner no preparó el motor oficial de prueba.' }
+        $rules = Join-Path $fixture 'guardian-fixture.yar'
+        $document = Join-Path $fixture 'guardian-yara-document.txt'
+        Set-Content -LiteralPath $rules -Encoding Ascii -Value 'rule GuardianAuditFixture { strings: $a = "GUARDIAN_AUDIT_SYNTHETIC" condition: $a }'
+        Set-Content -LiteralPath $document -Encoding Ascii -Value 'GUARDIAN_AUDIT_SYNTHETIC'
+        Open-Section 'Detección de amenazas'
+        Press-UiButton $script:main 'Consultar registro'
+        Press-UiButton $script:main 'Actualizar estado antivirus'
+        Expand-AuditPanel 'Análisis YARA local opcional'
+        Press-UiButton $script:main 'Elegir motor'
+        Set-LocalFileDialog $env:GUARDIAN_YARA_FIXTURE
+        Press-UiButton $script:main 'Elegir reglas'
+        Set-LocalFileDialog $rules
+        Set-Filter $script:main 'SHA-256 del motor YARA' $env:GUARDIAN_YARA_SHA256
+        Press-UiButton $script:main 'Elegir archivo y analizar'
+        Set-LocalFileDialog $document
+        $confirmation = Wait-Until { Window-DialogHandle $script:mainHandle } 'No apareció la confirmación YARA.'
+        Confirm-Dialog $confirmation @('Sí','Yes','&Yes','&Sí')
+        [void](Wait-Until { Find-Cell $script:main 'GuardianAuditFixture' } 'El resultado no incluyó la coincidencia.' 24)
+        [void](Save-Png $script:main '23-yara-resultado')
     }
     Run-Case 'Historial con filtro, exportación JSON y cancelación' {
         Open-Section 'Historial'
@@ -115,4 +172,6 @@ function Invoke-ExtraDesktopAudit {
         }
         'Tres ciclos con cambios de tema y tabla.'
     }
+    Run-Case 'Resoluciones que expone el adaptador del runner' { Measure-DisplayCoverage }
+
 }

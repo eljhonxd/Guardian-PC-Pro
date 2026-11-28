@@ -48,6 +48,9 @@ jobs:
               sha256Portable = $hash
               origen = 'Publicación autocontenida del commit probado en Windows'
           } | ConvertTo-Json | Set-Content -Encoding UTF8 "$env:RUNNER_TEMP/guardian-desktop-evidence/paquete-corregido.json"
+      - name: Preparar YARA oficial para la prueba de escritorio
+        if: matrix.perfil == 'interaccion'
+        run: ./scripts/Install-Yara-Fixture-CI.ps1
       - name: Ejecutar Guardian y examinar el escritorio
         shell: pwsh
         run: |
