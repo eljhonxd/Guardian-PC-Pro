@@ -39,6 +39,29 @@ function Wait-Window([int]$OwnerId) {
     } while ($wait.Elapsed.TotalSeconds -lt 35)
     throw 'El instalado no abrió su ventana.'
 }
+function Choose-UninstallResponse([string]$ExpectedText, [switch]$Completion) {
+    $root = [Windows.Automation.AutomationElement]::RootElement
+    $any = [Windows.Automation.Condition]::TrueCondition
+    $children = [Windows.Automation.TreeScope]::Children
+    $tree = [Windows.Automation.TreeScope]::Descendants
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        foreach ($window in $root.FindAll($children, $any)) {
+            if ($window.Current.ClassName -ne '#32770' -or $window.Current.Name -notlike '*Guardian*') { continue }
+            $controls = $window.FindAll($tree, $any)
+            $text = @($controls | ForEach-Object { $_.Current.Name }) -join ' '
+            if ($text -notlike "*$ExpectedText*") { continue }
+            $expectedButtons = if ($Completion) { @('OK','Aceptar') } else { @('Yes','&Yes','Sí','&Sí') }
+            $yes = $controls | Where-Object { $_.Current.Name -in $expectedButtons } | Select-Object -First 1
+            if (-not $yes) { throw "El diálogo de confirmación no expuso el botón Sí." }
+            $yes.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+            return
+        }
+        Start-Sleep -Milliseconds 250
+    } while ($timer.Elapsed.TotalSeconds -lt 22)
+    throw "No se mostró la confirmación: $ExpectedText."
+}
+
 function Guardian-Database([string]$Command) {
     $dbTool = Join-Path $PSScriptRoot 'installer-fixture.py'
     & python $dbTool $db $Command
@@ -79,7 +102,14 @@ try {
         if ($diagnostics) { break }
         Start-Sleep -Milliseconds 200
     } while ($watch.Elapsed.TotalSeconds -lt 25)
-    if (-not $diagnostics) { throw 'El protocolo no abrió Diagnóstico.' }
+    if (-not $diagnostics) {
+        $actual = (Get-CimInstance Win32_Process -Filter "ProcessId = $($app.Id)").CommandLine
+        $uri = [regex]::Match($actual, 'guardianpcpro-local://[^" ]+').Value
+        $text = @($window.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) |
+            Where-Object { -not $_.Current.IsOffscreen } | Select-Object -First 28 |
+            ForEach-Object { $_.Current.Name }) -join ' | '
+        throw "El protocolo no abrió Diagnóstico. URI observado '$uri'. Controles visibles: $text"
+    }
     Guardian-Database 'verify'
     Record 'Arranque desde el protocolo y migración a 6' 'El ejecutable instalado abrió Diagnóstico. Se conservaron un evento y preferencias del esquema anterior.'
     [void]$app.CloseMainWindow()
@@ -89,6 +119,18 @@ try {
     if (-not (Test-Path -LiteralPath $db)) { throw 'La desinstalación silenciosa perdió el historial.' }
     Guardian-Database 'verify'
     Record 'Desinstalación conservando historial' 'Persisten las preferencias y la fila. Se retiraron ejecutable, acceso directo y URI.'
+    Install-Package $Updated
+    $removal = Start-Process -FilePath (Join-Path $installDir 'unins000.exe') -PassThru
+    Choose-UninstallResponse 'Guardian PC Pro'
+    Choose-UninstallResponse 'Eliminar la base local de Guardian PC Pro'
+    try { Choose-UninstallResponse 'desinstal' -Completion } catch { }
+    if (-not $removal.WaitForExit(18000)) { throw 'La interfaz de desinstalación no terminó.' }
+    if (Test-Path -LiteralPath $db) { throw 'Los datos sintéticos siguen presentes tras la confirmación.' }
+    if ((Get-Process -Name GuardianPCPro -ErrorAction SilentlyContinue) -or
+        (Test-Path -LiteralPath $shortcut) -or (Test-Path -LiteralPath $protocol)) {
+        throw 'Quedaron procesos, accesos directos o URI de Guardian.'
+    }
+    Record 'Desinstalación con eliminación autorizada' 'Se confirmaron los datos propios y desaparecieron el SQLite, el URI y el acceso directo.'
 }
 catch {
     $checks.Add([pscustomobject]@{ prueba='Ciclo de instalación'; resultado='FALLA'; evidencia=$_.Exception.Message })
