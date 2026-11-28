@@ -1,0 +1,53 @@
+name: Guardian PC Pro · Aislamiento de red
+
+on:
+  push:
+    branches: [guardian-0.6-auditoria-nube]
+    paths: [.github/workflows/windows-privacy-audit.yml, scripts/Test-CloudRecovery.ps1]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  isolated:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar y comprobar el portable
+        env:
+          ARTIFACT_READ_TOKEN: ${{ github.token }}
+        run: ./scripts/Prepare-DesktopValidation.ps1
+      - name: Ejecutar trabajo local con salida bloqueada solo para Guardian
+        shell: pwsh
+        run: |
+          $portable = Join-Path $env:RUNNER_TEMP 'guardian-desktop-portable'
+          $evidence = Join-Path $env:RUNNER_TEMP 'guardian-desktop-evidence'
+          $name = "GuardianCloudAudit-$env:GITHUB_RUN_ID"
+          $exe = Join-Path $portable 'GuardianPCPro.exe'
+          $rule = New-NetFirewallRule -Name $name -DisplayName $name -Program $exe -Direction Outbound -Action Block -Profile Any
+          try {
+              $effective = @(Get-NetFirewallRule -Name $name -PolicyStore ActiveStore -ErrorAction Stop)
+              if ($effective.Count -ne 1 -or $effective[0].Action -ne 'Block') {
+                  throw 'La regla exclusiva de Guardian no figura en el almacén activo.'
+              }
+              [ordered]@{
+                  alcance = 'Programa GuardianPCPro.exe de este runner'
+                  direccion = 'Salida'
+                  accion = $effective[0].Action.ToString()
+                  verificacion = 'Regla presente en ActiveStore'
+              } | ConvertTo-Json | Set-Content -Encoding utf8 "$evidence/aislamiento.json"
+              & powershell.exe -NoProfile -NonInteractive -Sta -File ./scripts/Test-DesktopCloud.ps1 -Portable $portable -OutputDirectory $evidence -SkipInteractions -StabilitySeconds 20
+              if ($LASTEXITCODE) { throw "Guardian devolvió $LASTEXITCODE en aislamiento." }
+              & powershell.exe -NoProfile -NonInteractive -Sta -File ./scripts/Test-CloudRecovery.ps1 -Portable $portable -OutputDirectory $evidence
+              if ($LASTEXITCODE) { throw "La recuperación devolvió $LASTEXITCODE." }
+          } finally {
+              $rule | Remove-NetFirewallRule
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Guardian-auditoria-privacidad-y-recuperacion
+          path: ${{ runner.temp }}/guardian-desktop-evidence/
+          if-no-files-found: error
