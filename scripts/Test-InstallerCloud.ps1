@@ -1,7 +1,9 @@
 ﻿param([Parameter(Mandatory)][string]$Original, [Parameter(Mandatory)][string]$Updated, [Parameter(Mandatory)][string]$OutputDirectory)
 $ErrorActionPreference = 'Stop'
 [void](New-Item -ItemType Directory -Path $OutputDirectory -Force)
-Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+Add-Type -AssemblyName WindowsBase,UIAutomationClient,UIAutomationTypes,System.Drawing,System.Windows.Forms
+Add-Type -Path (Join-Path $PSScriptRoot 'GuardianDesktopNative.cs') -ReferencedAssemblies System.Drawing.dll,System.Windows.Forms.dll
+[GuardianDesktopNative]::EnablePerMonitorDpi()
 $checks = [Collections.Generic.List[object]]::new()
 $installDir = Join-Path $env:LOCALAPPDATA 'Programs/Guardian PC Pro'
 $exe = Join-Path $installDir 'GuardianPCPro.exe'
@@ -52,9 +54,20 @@ function Choose-UninstallResponse([string]$ExpectedText, [switch]$Completion) {
             $text = @($controls | ForEach-Object { $_.Current.Name }) -join ' '
             if ($text -notlike "*$ExpectedText*") { continue }
             $expectedButtons = if ($Completion) { @('OK','Aceptar') } else { @('Yes','&Yes','Sí','&Sí') }
-            $yes = $controls | Where-Object { $_.Current.Name -in $expectedButtons } | Select-Object -First 1
+            $yes = $controls | Where-Object {
+                $_.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and $_.Current.Name -in $expectedButtons
+            } | Select-Object -First 1
             if (-not $yes) { throw "El diálogo de confirmación no expuso el botón Sí." }
-            $yes.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+            $pattern = $null
+            if ($yes.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
+                $pattern.Invoke()
+            }
+            else {
+                $handle = [IntPtr]$window.Current.NativeWindowHandle
+                $point = $yes.Current.BoundingRectangle
+                [GuardianDesktopNative]::Click($handle,
+                    [int]($point.X + $point.Width / 2), [int]($point.Y + $point.Height / 2))
+            }
             return
         }
         Start-Sleep -Milliseconds 250
