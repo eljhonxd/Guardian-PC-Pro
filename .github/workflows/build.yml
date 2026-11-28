@@ -44,6 +44,8 @@ jobs:
           name: GuardianPCPro-auditoria-seguridad
           path: |
             docs/PHASE_6_AUDIT.md
+            docs/CLOUD_AUDIT_RESULTS.md
+            docs/PRIVACY_CLOUD_AUDIT.md
             docs/PHASE_5_AUDIT.md
             docs/DIAGNOSTICS.md
             docs/REQUIREMENTS_1_0.md

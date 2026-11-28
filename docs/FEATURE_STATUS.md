@@ -1,6 +1,6 @@
 # Estado de funcionalidades · 0.6.0
 
-La auditoría de ejecución usa Windows Server 2025 en GitHub Actions. La [matriz de requisitos](REQUIREMENTS_1_0.md) clasifica los 34 apartados. Las [pruebas de nube](CLOUD_DESKTOP_VALIDATION.md) describen el alcance y las limitaciones de cada evidencia.
+La auditoría de ejecución usa Windows Server 2025 en GitHub Actions. La [matriz de requisitos](REQUIREMENTS_1_0.md) clasifica los 34 apartados. El [informe de ejecución y correcciones](CLOUD_AUDIT_RESULTS.md) enlaza los resultados verificados y describe su alcance.
 
 
 El centro local de diagnóstico, las pruebas sintéticas, el respaldo SQLite y la actualización manual se detallan en la [auditoría 0.5.0](PHASE_5_AUDIT.md) y en los [requisitos pendientes para 1.0](REQUIREMENTS_1_0.md).

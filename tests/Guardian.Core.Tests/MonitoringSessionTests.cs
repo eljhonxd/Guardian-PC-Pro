@@ -27,6 +27,35 @@ public sealed class MonitoringSessionTests
     }
 
     [Fact]
+    public void HighRamAndNonLoopbackConnectionStayObservableWithoutAnAlert()
+    {
+        var directory = Directory.CreateTempSubdirectory("guardian-review-only-");
+        try
+        {
+            var store = new LocalStore(Path.Combine(directory.FullName, "guardian.db"));
+            store.Initialize();
+            var executable = Path.Combine(directory.FullName, "synthetic.exe");
+            var started = DateTimeOffset.UtcNow.AddMinutes(-3);
+            var process = new ProcessObservation(17, "Synthetic", started, executable, 2, 5L * 1024 * 1024 * 1024);
+            var endpoint = new ConnectionObservation(17, "TCPv4", "192.0.2.2:19845", "198.51.100.2:443",
+                "Establecida", OwnerStartedUtc: started);
+            store.Watch(executable, 35);
+
+            var monitor = new MonitoringSession(new Processes(process), new Network(endpoint), new Resources(), store, new());
+            for (int i = 0; i < 2; i++)
+            {
+                var snapshot = monitor.Collect(new(), CancellationToken.None);
+                var activity = Assert.Single(snapshot.Watched);
+                Assert.Equal(5120d, activity.MemoryMiB);
+                Assert.Equal(endpoint.RemoteEndpoint, activity.RemoteEndpoints);
+                Assert.Empty(snapshot.NewAlerts);
+            }
+            Assert.Empty(store.Query(new TimelineQuery()));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
     public void CancelledCollectionDoesNotRequireStorageOrNativeSensors()
     {
         var store = new LocalStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "unused.db"));
@@ -36,21 +65,25 @@ public sealed class MonitoringSessionTests
         Assert.Throws<OperationCanceledException>(() => monitor.Collect(new(), cancellation.Token));
     }
 
-    private sealed class Processes : IProcessSensor
+    private sealed class Processes(ProcessObservation? sample = null) : IProcessSensor
     {
         public SensorResult<IReadOnlyList<ProcessObservation>> Read(CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
-            return new([new(17, "Synthetic", null, null, null, null)], SensorState.Partial, "Sintético");
+            return sample is null
+                ? new([new(17, "Synthetic", null, null, null, null)], SensorState.Partial, "Sintético")
+                : new([sample], SensorState.Available, "Sintético");
         }
 
         public void Reset() { }
     }
 
-    private sealed class Network : INetworkSensor
+    private sealed class Network(ConnectionObservation? sample = null) : INetworkSensor
     {
         public SensorResult<IReadOnlyList<ConnectionObservation>> Read(CancellationToken token) =>
-            new([], SensorState.Unavailable, "Sintético", "Permisos insuficientes");
+            sample is null
+                ? new([], SensorState.Unavailable, "Sintético", "Permisos insuficientes")
+                : new([sample], SensorState.Available, "Sintético");
     }
 
     private sealed class Resources : IResourceSensor
