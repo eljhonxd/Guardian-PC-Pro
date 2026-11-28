@@ -167,10 +167,20 @@ function Invoke-ExtraDesktopAudit {
         Open-Section 'Aplicaciones vigiladas'
         Press-UiButton $script:main 'Añadir ejecutable'
         Set-LocalFileDialog $copy
-        $found = Wait-Until { Find-Cell $script:main 'Guardian-fixture-integridad.exe' } 'La aplicación de integridad no apareció.'
+        $found = Wait-Until {
+            $tables = $script:main.FindAll($scope::Descendants, [Windows.Automation.PropertyCondition]::new(
+                $elementType::ControlTypeProperty, $controlType::DataGrid))
+            foreach ($table in $tables) {
+                if (-not $table.Current.IsOffscreen -and ($cell = Find-Cell $table 'Guardian-fixture-integridad.exe')) {
+                    return $cell
+                }
+            }
+        } 'La aplicación de integridad no apareció.'
         Select-GridRow $found
         Expand-AuditPanel 'Ficha de la aplicación seleccionada'
-        Open-Detail 'Historial'
+        $panel = Assert-Visible $script:main 'Ficha de la aplicación seleccionada'
+        $inner = Assert-Visible $panel 'Historial' $controlType::TabItem
+        $inner.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
         Press-UiButton $script:main 'Registrar referencia SHA-256'
         $approval = Wait-Until { Window-DialogHandle $script:mainHandle } 'Faltó confirmar la referencia.'
         Confirm-Dialog $approval @('Sí','Yes','&Yes','&Sí')
