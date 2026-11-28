@@ -6,7 +6,6 @@ on:
     paths:
       - .github/workflows/windows-endurance.yml
       - scripts/Prepare-DesktopValidation.ps1
-      - scripts/Test-DesktopCloud.ps1
   workflow_dispatch:
 
 permissions:
@@ -15,6 +14,7 @@ permissions:
 
 jobs:
   endurance:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'ejecutar resistencia')
     strategy:
       fail-fast: false
       matrix:

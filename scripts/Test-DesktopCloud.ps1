@@ -245,8 +245,9 @@ function Observe-Stability([int]$Duration) {
         $db = Get-Item -LiteralPath (Join-Path $dataDirectory 'guardian.db') -ErrorAction SilentlyContinue
         $wal = Get-Item -LiteralPath (Join-Path $dataDirectory 'guardian.db-wal') -ErrorAction SilentlyContinue
         $shm = Get-Item -LiteralPath (Join-Path $dataDirectory 'guardian.db-shm') -ErrorAction SilentlyContinue
-        $cpuPct = if ($null -ne $previousCpu) {
-            [Math]::Round(100 * ($cpu - $previousCpu) / (($seconds - $previousTime) * $environment.procesadoresLogicos), 3)
+        $elapsedSinceSample = $seconds - $previousTime
+        $cpuPct = if ($null -ne $previousCpu -and $elapsedSinceSample -ge 1 -and $cpu -ge $previousCpu) {
+            [Math]::Round(100 * ($cpu - $previousCpu) / ($elapsedSinceSample * $environment.procesadoresLogicos), 3)
         }
         $responds = $script:appProcess.Responding
         $samples.Add([pscustomobject]@{
@@ -266,7 +267,9 @@ function Observe-Stability([int]$Duration) {
         $previousTime = $seconds
         $previousCpu = $cpu
         if ($seconds -lt $Duration) {
-            Start-Sleep -Milliseconds ([int][Math]::Ceiling(1000 * [Math]::Min(10, [Math]::Max(0.05, $Duration - $seconds))))
+            # Preserve a useful CPU measurement interval at the final boundary.
+            $nextDelay = [Math]::Min(10.0, [Math]::Max(1.0, $Duration - $seconds))
+            Start-Sleep -Milliseconds ([int][Math]::Ceiling(1000 * $nextDelay))
         }
     } while ($seconds -lt $Duration)
     if ($MixedStability -and $script:captureAvailable) {
