@@ -1,0 +1,24 @@
+name: Guardian PC Pro · Cobertura autorizada de sensores
+
+on:
+  push:
+    branches: [guardian-0.6-auditoria-nube]
+    paths: [.github/workflows/windows-sensor-audit.yml, scripts/Test-AuthorizedSensors.ps1]
+
+permissions:
+  contents: read
+
+jobs:
+  sensors:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Comprobar la política vigente, canales y SACL de un archivo sintético
+        run: ./scripts/Test-AuthorizedSensors.ps1 -OutputDirectory "$env:RUNNER_TEMP/guardian-sensor-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Guardian-cobertura-de-sensores
+          path: ${{ runner.temp }}/guardian-sensor-evidence/
+          if-no-files-found: error
