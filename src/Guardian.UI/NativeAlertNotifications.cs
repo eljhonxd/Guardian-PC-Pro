@@ -48,7 +48,11 @@ internal static class NativeAlertNotifications
             if (notifier.Setting != NotificationSetting.Enabled) return true;
             var content = new XmlDocument();
             content.LoadXml(ToastXml);
-            notifier.Show(new ToastNotification(content) { ExpirationTime = DateTimeOffset.UtcNow.AddMinutes(5) });
+            notifier.Show(new ToastNotification(content)
+            {
+                ExpirationTime = DateTimeOffset.UtcNow.AddMinutes(5),
+                NotificationMirroring = NotificationMirroring.Disabled
+            });
             return true;
         }
         catch (Exception error) when (error is COMException or IOException or UnauthorizedAccessException or

@@ -32,7 +32,7 @@ Name: "startup"; Description: "Iniciar Guardian PC Pro al iniciar sesión"; Flag
 Source: "..\artifacts\win-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\Guardian PC Pro"; Filename: "{app}\GuardianPCPro.exe"; AppUserModelID: "Guardian.PCPro"
+Name: "{group}\Guardian PC Pro"; Filename: "{app}\GuardianPCPro.exe"; AppUserModelID: "Guardian.PCPro"; AppUserModelToastActivatorCLSID: "987355A4-CE3D-4CAE-9DA8-7B9B8CD71015"
 Name: "{userdesktop}\Guardian PC Pro"; Filename: "{app}\GuardianPCPro.exe"; Tasks: desktopicon
 
 [Registry]

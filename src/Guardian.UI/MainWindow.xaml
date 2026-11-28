@@ -379,7 +379,7 @@
                     </TabControl>
                 </DockPanel>
             </TabItem>
-            <TabItem Header="Historial" ToolTip="Historial" Tag="" x:Name="HistoryTab">
+            <TabItem Header="Historial" ToolTip="Historial (Alt+H)" AutomationProperties.AccessKey="Alt+H" Tag="" x:Name="HistoryTab">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top">
                         <TextBlock Text="Historial" Style="{StaticResource Title}"/>
@@ -484,7 +484,7 @@
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-            <TabItem x:Name="DiagnosticsTab" Header="Diagnóstico de sensores" ToolTip="Diagnóstico de sensores" Tag="&#xE946;">
+            <TabItem x:Name="DiagnosticsTab" Header="Diagnóstico de sensores" ToolTip="Diagnóstico de sensores (Alt+D)" AutomationProperties.AccessKey="Alt+D" Tag="&#xE946;">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top">
                         <TextBlock Text="Diagnóstico de sensores" Style="{StaticResource Title}"/>
@@ -612,7 +612,7 @@
                                           Content="Conservar nombres de archivos en el historial" Margin="0,6,0,6"/>
                                 <CheckBox Foreground="{DynamicResource TextBrush}" IsChecked="{Binding OmitApplicationNames}"
                                           Content="Omitir nombres de aplicaciones en los nuevos registros" Margin="0,4"/>
-                                <CheckBox Foreground="{DynamicResource TextBrush}" IsChecked="{Binding AlertsMuted}" Content="Silenciar alertas de bandeja durante esta sesión" Margin="0,6,0,6"/>
+                                <CheckBox Foreground="{DynamicResource TextBrush}" IsChecked="{Binding AlertsMuted}" Content="Silenciar notificaciones durante esta sesión" Margin="0,6,0,6"/>
                                 <TextBlock Style="{StaticResource Muted}" Text="Al guardar, se conserva también el estado actual de la monitorización para el siguiente inicio."/>
                                 <WrapPanel Margin="0,0,0,10">
                                     <Button Content="Guardar configuración" Command="{Binding SaveSettingsCommand}"/>
