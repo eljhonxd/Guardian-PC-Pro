@@ -37,8 +37,9 @@ jobs:
         if: always()
         run: |
           $directory = "$env:RUNNER_TEMP/guardian-desktop-evidence"
-          if ((Test-Path "$directory/rendimiento.csv") -and (Test-Path scripts/Plot-GuardianPerformance.ps1)) {
+          if (Test-Path "$directory/rendimiento.csv") {
             & powershell.exe -NoProfile -NonInteractive -File ./scripts/Plot-GuardianPerformance.ps1 -Directory $directory
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
       - uses: actions/upload-artifact@v4
         if: always()

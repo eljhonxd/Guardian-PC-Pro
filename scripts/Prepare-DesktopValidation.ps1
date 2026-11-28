@@ -1,9 +1,9 @@
-$ErrorActionPreference = 'Stop'
 param(
     [string]$Commit = 'c467fa80325b1fd8f1d97dda462fab7bd7155e1b',
     [long]$RunId = 46100342194,
     [long]$ArtifactId = 15244748689
 )
+$ErrorActionPreference = 'Stop'
 $artifactName = 'GuardianPCPro-win-x64'
 $evidence = New-Item -Type Directory -Force (Join-Path $env:RUNNER_TEMP 'guardian-desktop-evidence')
 $portableFolder = Join-Path $env:RUNNER_TEMP 'guardian-desktop-portable'
