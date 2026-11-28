@@ -45,6 +45,9 @@ public sealed class SetupWindowTests
                     new FolderAudit(), new RemoteSessions(), new ApplicationFirewall(), new KernelActivity(), sources,
                     new SelfPerformance(), new BackgroundInventory());
                 var main = new MainWindow(model);
+                var navigation = Assert.IsType<TabControl>(main.FindName("Navigation"));
+                navigation.ApplyTemplate();
+                Assert.IsType<ContentPresenter>(navigation.Template.FindName("PART_SelectedContentHost", navigation));
                 var diagnostics = Assert.IsType<TabItem>(main.FindName("DiagnosticsTab"));
                 Assert.IsType<DockPanel>(diagnostics.Content);
                 main.Close();

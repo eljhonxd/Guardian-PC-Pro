@@ -64,6 +64,14 @@ public static class GuardianDesktopNative
         return result.ToArray();
     }
 
+    public static IntPtr ForegroundDialog(int expectedPid, IntPtr owner)
+    {
+        IntPtr active = GetForegroundWindow();
+        uint process;
+        GetWindowThreadProcessId(active, out process);
+        return active != owner && process == expectedPid ? active : IntPtr.Zero;
+    }
+
     public static void EnablePerMonitorDpi()
     {
         SetProcessDpiAwarenessContext(new IntPtr(-4));

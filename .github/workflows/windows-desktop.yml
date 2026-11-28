@@ -8,6 +8,7 @@ on:
       - scripts/Prepare-DesktopValidation.ps1
       - scripts/Test-DesktopCloud.ps1
       - scripts/GuardianDesktopNative.cs
+      - src/Guardian.UI/Themes/Controls.xaml
 
 permissions:
   contents: read

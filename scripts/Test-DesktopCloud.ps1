@@ -164,12 +164,8 @@ function Save-Png($Window, [string]$File) {
 }
 
 function Window-DialogHandle([IntPtr]$Owner) {
-    $dialogs = $root.FindAll($scope::Children,
-        [Windows.Automation.PropertyCondition]::new($elementType::ProcessIdProperty, $script:appProcess.Id))
-    foreach ($dialog in $dialogs) {
-        $handle = Get-Handle $dialog
-        if ($handle -ne $Owner -and [GuardianDesktopNative]::IsForeground($handle)) { return $handle }
-    }
+    $handle = [GuardianDesktopNative]::ForegroundDialog($script:appProcess.Id, $Owner)
+    if ($handle -ne [IntPtr]::Zero) { return $handle }
 }
 
 function Choose-LocalPath([string]$Button, [string]$Path) {
@@ -247,6 +243,7 @@ try {
     $script:appProcess = Start-Process -FilePath (Join-Path $Portable 'GuardianPCPro.exe') -WorkingDirectory $Portable -PassThru `
         -RedirectStandardOutput (Join-Path $OutputDirectory 'guardian-stdout.log') `
         -RedirectStandardError (Join-Path $OutputDirectory 'guardian-stderr.log')
+    [void]$script:appProcess.Handle
     $startup.procesoMs = $start.ElapsedMilliseconds
     if (-not $script:captureAvailable) {
         Add-Result 'Escritorio gráfico' 'PENDIENTE' 'No hay escritorio de entrada interactivo. No se intentó capturar ni interactuar.'
@@ -337,6 +334,7 @@ try {
                 Open-Section 'Monitor de archivos'
                 Choose-LocalPath 'Seleccionar carpeta' $fixture
                 [void](Wait-Until { Find-Cell $script:main 'GuardianFixture-Cloud' } 'La carpeta no apareció en el ámbito.' 15)
+                [void](Wait-Until { Find-Cell $script:main 'Carpetas activas: 1.' } 'El monitor no activó la carpeta.' 15)
                 Set-Content -LiteralPath (Join-Path $fixture 'muestra.txt') -Value 'Prueba local inofensiva de Guardian.'
                 Rename-Item -LiteralPath (Join-Path $fixture 'muestra.txt') -NewName 'muestra.prueba'
                 [void](Save-Png $script:main '06-monitor-archivos')
