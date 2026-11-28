@@ -267,6 +267,40 @@ function Invoke-ExtraDesktopAudit {
         if ((Get-Handle $script:main) -ne $script:mainHandle) { throw 'La activación cambió la ventana de origen.' }
         'El proceso original reapareció en Diagnóstico. El clic en el centro de notificaciones requiere otra prueba.'
     }
+    Run-Case 'Bloqueo saliente de un archivo de prueba y reversión confirmada' {
+        $executable = Join-Path $env:RUNNER_TEMP 'Guardian-Audit-Firewall-Fixture.exe'
+        Copy-Item -LiteralPath (Join-Path $Portable 'GuardianPCPro.exe') -Destination $executable
+        $hash = [Security.Cryptography.SHA256]::Create()
+        try {
+            $digest = [BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($executable.ToUpperInvariant()))).Replace('-','')
+        }
+        finally { $hash.Dispose() }
+        $ruleName = "Guardian PC Pro · $digest"
+        Open-Section 'Firewall'
+        Open-Detail 'Perfiles y bloqueo propio'
+        Set-Filter $script:main 'Ruta del ejecutable en el firewall' $executable
+        Press-UiButton $script:main 'Consultar bloqueo'
+        [void](Wait-Until { Find-Cell $script:main 'No hay un bloqueo saliente' } 'La consulta inicial no mostró ausencia de bloqueo.')
+        try {
+            Press-UiButton $script:main 'Bloquear salida'
+            Send-AuditConfirmation 'Confirmar cambio de firewall' 6
+            [void](Wait-Until { Find-Cell $script:main 'Bloqueo saliente registrado' } 'No se registró el bloqueo de prueba.')
+            $rule = @(Get-NetFirewallRule -DisplayName $ruleName -ErrorAction Stop)
+            $program = $rule | Get-NetFirewallApplicationFilter
+            if ($rule.Count -ne 1 -or $rule[0].Action -ne 'Block' -or $program.Program -ne $executable) {
+                throw 'Windows no informó la regla saliente exclusiva del archivo de prueba.'
+            }
+            Press-UiButton $script:main 'Revertir bloqueo'
+            Send-AuditConfirmation 'Confirmar cambio de firewall' 6
+            [void](Wait-Until { Find-Cell $script:main 'ya no tiene un bloqueo' } 'No se confirmó la reversión.')
+            if (Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue) { throw 'La regla de prueba persiste.' }
+        }
+        finally {
+            $remaining = Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue
+            if ($remaining) { $remaining | Remove-NetFirewallRule }
+        }
+        'Se verificó en Windows y se revirtió una sola regla para una copia que no se ejecutó.'
+    }
     Run-Case 'Navegación repetida y cambios de tema' {
         for ($i=0; $i -lt 3; $i++) {
             Open-Section 'Configuración'
