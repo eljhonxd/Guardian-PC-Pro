@@ -57,13 +57,18 @@ function Choose-UninstallResponse([string]$ExpectedText, [switch]$Completion) {
             $yes = $controls | Where-Object {
                 $_.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and $_.Current.Name -in $expectedButtons
             } | Select-Object -First 1
-            if (-not $yes) { throw "El diálogo de confirmación no expuso el botón Sí." }
+            $handle = [IntPtr]$window.Current.NativeWindowHandle
+            if (-not $yes) {
+                $answer = if ($Completion) { 1 } else { 6 }
+                [GuardianDesktopNative]::PressDialogCommand($handle, $window.Current.ProcessId, $answer)
+                Write-Output "Confirmación nativa procesada en $($window.Current.Name)."
+                return
+            }
             $pattern = $null
             if ($yes.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
                 $pattern.Invoke()
             }
             else {
-                $handle = [IntPtr]$window.Current.NativeWindowHandle
                 $point = $yes.Current.BoundingRectangle
                 [GuardianDesktopNative]::Click($handle,
                     [int]($point.X + $point.Width / 2), [int]($point.Y + $point.Height / 2))
