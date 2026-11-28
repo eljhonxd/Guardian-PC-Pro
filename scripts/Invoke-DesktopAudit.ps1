@@ -111,6 +111,29 @@ function Invoke-ExtraDesktopAudit {
         } 'No se observaron filas de servicios o tareas.' 30)
         [void](Save-Png $script:main '18-servicios-tareas')
     }
+    Run-Case 'Consentimiento y revocación de auditoría sobre la carpeta sintética' {
+        Open-Section 'Monitor de archivos'
+        $folder = Wait-Until { Find-Cell $script:main 'GuardianFixture-Cloud' } 'El ámbito sintético no se mostró.'
+        $item = $folder
+        $walker = [Windows.Automation.TreeWalker]::RawViewWalker
+        while ($item -and $item.Current.ControlType -ne $controlType::ListItem) { $item = $walker.GetParent($item) }
+        if (-not $item) { throw 'La lista de carpetas no expuso el ámbito seleccionado.' }
+        $item.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+        Press-UiButton $script:main 'Autorizar en directo'
+        Send-AuditConfirmation 'Confirmar ámbito de auditoría' 6
+        [void](Wait-Until { Find-Cell $script:main 'Carpetas autorizadas: 1.' } 'La autorización no se mostró.')
+        try {
+            Press-UiButton $script:main 'Consultar lecturas'
+            Open-Detail 'Lecturas consultadas'
+            [void](Wait-Until { Find-Cell $script:main 'coincidencias.' } 'No se mostró el resultado de consulta.')
+        }
+        finally {
+            Press-UiButton $script:main 'Revocar autorización'
+            Send-AuditConfirmation 'Confirmar ámbito de auditoría' 6
+            [void](Wait-Until { Find-Cell $script:main 'Carpetas autorizadas: 0.' } 'La revocación no se mostró.')
+        }
+        'Guardian consultó el canal local bajo consentimiento explícito. Windows conserva su SACL y sus políticas.'
+    }
     Run-Case 'YARA local con patrón y documento inocuos' {
         if (-not $env:GUARDIAN_YARA_FIXTURE) { throw 'El runner no preparó el motor oficial de prueba.' }
         $rules = Join-Path $fixture 'guardian-fixture.yar'
