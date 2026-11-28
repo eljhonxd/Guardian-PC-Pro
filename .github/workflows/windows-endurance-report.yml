@@ -1,0 +1,27 @@
+name: Guardian PC Pro · Informe de rendimiento prolongado
+
+on:
+  push:
+    branches: [guardian-0.6-auditoria-nube]
+    paths: [.github/workflows/windows-endurance-report.yml, scripts/Export-EnduranceEvidence.ps1]
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  report:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verificar y normalizar las muestras de las dos duraciones
+        env:
+          ARTIFACT_READ_TOKEN: ${{ github.token }}
+        run: ./scripts/Export-EnduranceEvidence.ps1 -OutputDirectory "$env:RUNNER_TEMP/guardian-serie-normalizada"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Guardian-comparacion-de-resistencia
+          path: ${{ runner.temp }}/guardian-serie-normalizada/
+          if-no-files-found: error
