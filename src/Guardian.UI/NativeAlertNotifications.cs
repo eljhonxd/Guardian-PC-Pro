@@ -30,8 +30,9 @@ internal static class NativeAlertNotifications
 
     internal static AlertDestination? Parse(string[] arguments) => arguments is [var uri] ? uri switch
     {
-        HistoryUri => AlertDestination.History,
-        SensorsUri => AlertDestination.Sensors,
+        // Windows ShellExecute adds a root slash to authority-only activation URIs.
+        HistoryUri or HistoryUri + "/" => AlertDestination.History,
+        SensorsUri or SensorsUri + "/" => AlertDestination.Sensors,
         _ => null
     } : null;
 

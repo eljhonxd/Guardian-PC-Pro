@@ -11,3 +11,11 @@ El runner hospedado `windows-2025` de GitHub Actions ejecuta el portable en su p
 - La captura de Aplicaciones vigiladas mostró texto oscuro sobre filas y encabezados expandibles del tema oscuro. Las celdas y los paneles expandibles adoptan el color de texto del tema activo, conservando tamaños, fondos y comportamiento.
 
 Los artefactos de cada ejecución identifican el commit y el SHA-256 de la distribución que se abrió. Los perfiles de interacción y estabilidad se ejecutan en máquinas independientes. El perfil de estabilidad mantiene el panel abierto y la monitorización activa durante al menos 900 segundos. Usa el tiempo de CPU del proceso entre muestras, normalizado por el número de procesadores lógicos. La evidencia de Windows Server deja pendiente la aceptación visual y de sensores específicos de Windows 11.
+
+
+## Auditoría sobre c467fa8
+
+- El escritorio Windows Server 2025 expuso 1024 × 768 a 96 DPI. La prueba consulta las resoluciones disponibles, cambia solo los modos aceptados durante la sesión y restaura el modo original. La fluidez manual, DPI superiores, Narrador y el comportamiento de los materiales en Windows 11 siguen en la lista de aceptación.
+- La ruta de ejecutable aparecía cortada sin indicación en las tablas estrechas. El texto largo ahora muestra puntos suspensivos y su valor completo se puede consultar con la ayuda emergente. La ventana WPF extiende el marco DWM y conserva el fondo temático si falla la API. Se publican comparaciones con capturas del binario anterior.
+- El instalador registraba el URI, pero Windows añadía una barra final al pasarlo al ejecutable. La aplicación ahora admite esa forma para las dos rutas fijas y sigue rechazando rutas adicionales y consultas. Se añadió una regresión.
+- Los informes distinguen activación del protocolo, bandeja y el clic en una notificación nativa del centro de Windows. La prueba de aislamiento, el informe de seguridad y la matriz de 34 requisitos acompañan a las pruebas de ejecución por commit.

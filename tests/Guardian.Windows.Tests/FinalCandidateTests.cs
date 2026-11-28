@@ -34,7 +34,10 @@ public sealed class FinalCandidateTests
         Assert.Equal(AlertDestination.History, NativeAlertNotifications.Parse([(string)xml.Attribute("launch")!]));
         var actions = xml.Descendants("action").Select(action => NativeAlertNotifications.Parse([(string)action.Attribute("arguments")!]));
         Assert.Equal(new AlertDestination?[] { AlertDestination.History, AlertDestination.Sensors }, actions);
+        Assert.Equal(AlertDestination.Sensors, NativeAlertNotifications.Parse(["guardianpcpro-local://sensores/"]));
+        Assert.Equal(AlertDestination.History, NativeAlertNotifications.Parse(["guardianpcpro-local://alertas/"]));
         Assert.Null(NativeAlertNotifications.Parse(["guardianpcpro-local://sensores?path=sample"]));
+        Assert.Null(NativeAlertNotifications.Parse(["guardianpcpro-local://sensores/extra"]));
         Assert.Null(NativeAlertNotifications.Parse([NativeAlertNotifications.SensorsUri, "extra"]));
     }
 
