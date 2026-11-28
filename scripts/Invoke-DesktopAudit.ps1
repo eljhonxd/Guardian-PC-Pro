@@ -38,6 +38,28 @@ function Expand-AuditPanel([string]$Name) {
     $panel.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
 }
 
+function Scroll-AuditSettingsToEnd {
+    $navigation = Wait-Until { Find-Control $script:main '' $controlType::Tab 'Navigation' -Visible } 'No se encontró la navegación.'
+    $tab = Assert-Visible $navigation 'Configuración' $controlType::TabItem
+    $children = $tab.FindAll($scope::Descendants, [Windows.Automation.Condition]::TrueCondition)
+    foreach ($element in $children) {
+        $scroll = $null
+        if ($element.TryGetCurrentPattern([Windows.Automation.ScrollPattern]::Pattern, [ref]$scroll) -and $scroll.Current.VerticallyScrollable) {
+            $scroll.SetScrollPercent([Windows.Automation.ScrollPattern]::NoScroll, 100.0)
+            return
+        }
+    }
+    throw 'La vista no expuso su desplazamiento vertical.'
+}
+
+function Set-EtwDuringAudit([string]$State) {
+    Open-Section 'Configuración'
+    Scroll-AuditSettingsToEnd
+    Toggle-Ui $script:main 'Activar ETW para disco y red de aplicaciones vigiladas' $State
+    Press-UiButton $script:main 'Guardar configuración'
+    [void](Wait-Until { Find-Cell $script:main 'Configuración guardada.' } 'Guardian no confirmó la configuración.')
+}
+
 function Measure-DisplayCoverage {
     $available = [GuardianDesktopNative]::AvailableResolutions()
     $initial = [Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -291,6 +313,22 @@ function Invoke-ExtraDesktopAudit {
         [void](Assert-Visible $script:main 'Comprobar este equipo' $controlType::Button)
         if ((Get-Handle $script:main) -ne $script:mainHandle) { throw 'La activación cambió la ventana de origen.' }
         'El proceso original reapareció en Diagnóstico. El clic en el centro de notificaciones requiere otra prueba.'
+    }
+    Run-Case 'Activar y desactivar ETW de una aplicación vigilada desde la interfaz' {
+        try {
+            Set-EtwDuringAudit 'On'
+            Open-Section 'Diagnóstico de sensores'
+            Open-Detail 'Fuentes'
+            [void](Wait-Until { Find-Cell $script:main 'ETW activo' } 'No se acreditó la sesión ETW de Guardian desde la interfaz.' 20)
+            [void](Save-Png $script:main '25-etw-activo')
+        }
+        finally {
+            Set-EtwDuringAudit 'Off'
+            Open-Section 'Diagnóstico de sensores'
+            Open-Detail 'Fuentes'
+            [void](Wait-Until { Find-Cell $script:main 'ETW desactivado.' } 'La interfaz no acreditó la detención de ETW.' 20)
+        }
+        'Se confirmó el inicio y la detención sin cambiar la política del equipo.'
     }
     Run-Case 'Bloqueo saliente de un archivo de prueba y reversión confirmada' {
         $executable = Join-Path $env:RUNNER_TEMP 'Guardian-Audit-Firewall-Fixture.exe'
