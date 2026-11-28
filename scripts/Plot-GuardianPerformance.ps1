@@ -7,6 +7,37 @@ $rows = @(Import-Csv -LiteralPath $file)
 if ($rows.Count -lt 2) { return }
 $culture = [Globalization.CultureInfo]::InvariantCulture
 function Read-Number([string]$Value) { [double]::Parse($Value, $culture) }
+$samplePrevious = $null
+foreach ($row in $rows) {
+    if ($null -eq $samplePrevious -or ((Read-Number $row.segundos) - (Read-Number $samplePrevious.segundos)) -lt 1) {
+        $row.cpuPctEquipo = ''
+    }
+    $samplePrevious = $row
+}
+$summary = foreach ($group in ($rows | Group-Object escenario)) {
+    $samples = @($group.Group)
+    if ($samples.Count -lt 2) { continue }
+    $first = $samples[0]
+    $last = $samples[-1]
+    $time = (Read-Number $last.segundos) - (Read-Number $first.segundos)
+    if ($time -le 0) { continue }
+    $environment = Get-Content -LiteralPath (Join-Path $Directory 'entorno.json') -Raw | ConvertFrom-Json
+    $logical = [double]$environment.procesadoresLogicos
+    $cpuSeconds = (Read-Number $last.cpuAcumuladaSeg) - (Read-Number $first.cpuAcumuladaSeg)
+    $ram = $samples | Select-Object -ExpandProperty ramMiB | ForEach-Object { Read-Number $_ } | Measure-Object -Average -Maximum
+    $private = $samples | Select-Object -ExpandProperty privadaMiB | ForEach-Object { Read-Number $_ } | Measure-Object -Average -Maximum
+    $cpu = $samples | Where-Object cpuPctEquipo | Select-Object -ExpandProperty cpuPctEquipo |
+        ForEach-Object { Read-Number $_ } | Measure-Object -Maximum
+    [pscustomobject]@{
+        escenario = $group.Name; segundosMedidos = [Math]::Round($time,3); muestras = $samples.Count
+        ramMediaMiB = [Math]::Round($ram.Average,2); ramPicoMiB = $ram.Maximum
+        privadaMediaMiB = [Math]::Round($private.Average,2); privadaPicoMiB = $private.Maximum
+        cpuMediaPonderadaPct = [Math]::Round(100 * $cpuSeconds / ($time * $logical),3)
+        cpuPicoPorIntervaloPct = $cpu.Maximum
+    }
+}
+$summary | Export-Csv -Encoding UTF8 -NoTypeInformation (Join-Path $Directory 'consumo-por-escenario.csv')
+
 $bitmap = [Drawing.Bitmap]::new(1040, 630)
 $graphics = [Drawing.Graphics]::FromImage($bitmap)
 $font = [Drawing.Font]::new('Segoe UI', 10)
