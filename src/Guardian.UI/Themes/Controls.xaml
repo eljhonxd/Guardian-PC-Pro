@@ -36,6 +36,9 @@
         <Setter Property="Padding" Value="8"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
     </Style>
+    <Style TargetType="Expander">
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+    </Style>
     <Style TargetType="DataGrid">
         <Setter Property="AutoGenerateColumns" Value="False"/>
         <Setter Property="IsReadOnly" Value="True"/>
@@ -59,6 +62,7 @@
         <Setter Property="Padding" Value="9,10"/>
     </Style>
     <Style TargetType="DataGridCell">
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
         <Setter Property="Padding" Value="8,0"/>
         <Setter Property="Template">
             <Setter.Value>
