@@ -74,7 +74,10 @@ public static class GuardianDesktopNative
 
     [DllImport("user32.dll")] private static extern IntPtr GetDlgItem(IntPtr dialog, int id);
 
-    public static void AcceptDialog(IntPtr dialog, int expectedPid) => PressDialogCommand(dialog, expectedPid, 1);
+    public static void AcceptDialog(IntPtr dialog, int expectedPid)
+    {
+        PressDialogCommand(dialog, expectedPid, 1);
+    }
 
     public static void PressDialogCommand(IntPtr dialog, int expectedPid, int commandId)
     {
