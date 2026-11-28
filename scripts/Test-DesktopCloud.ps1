@@ -200,11 +200,19 @@ function Choose-Folder([string]$Path) {
 }
 
 function Select-GridRow($Cell) {
-    $walker = [Windows.Automation.TreeWalker]::ControlViewWalker
+    $walker = [Windows.Automation.TreeWalker]::RawViewWalker
     $row = $Cell
     while ($row -and $row.Current.ControlType -ne $controlType::DataItem) { $row = $walker.GetParent($row) }
-    if (-not $row) { throw 'La tabla no expone la fila para seleccionar.' }
-    $row.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    $pattern = $null
+    if ($row -and $row.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) {
+        $pattern.Select()
+        return
+    }
+
+    $bounds = $Cell.Current.BoundingRectangle
+    if ($bounds.IsEmpty) { throw 'La celda de la tabla carece de posición visible.' }
+    Focus-Window $script:mainHandle
+    [GuardianDesktopNative]::Click($script:mainHandle, [int]($bounds.X + $bounds.Width / 2), [int]($bounds.Y + $bounds.Height / 2))
 }
 
 function Observe-Stability([int]$Duration) {
@@ -330,17 +338,24 @@ try {
             Run-Case 'Ficha de una aplicación vigilada' {
                 Open-Section 'Procesos'
                 Set-Filter $script:main 'Buscar por nombre, PID o ruta' ([string]$script:appProcess.Id)
-                $own = Wait-Until { Find-Cell $script:main 'GuardianPCPro' } 'El proceso propio no apareció.'
+                $own = Wait-Until {
+                    $grid = Find-Control $script:main '' $controlType::DataGrid -Visible
+                    if ($grid) { Find-Cell $grid 'GuardianPCPro' }
+                } 'El proceso propio no apareció.'
                 Select-GridRow $own
                 Press-UiButton $script:main 'Vigilar proceso'
                 [void](Wait-Until { Find-Cell $script:main 'Aplicación guardada:' } 'No se guardó la aplicación seleccionada.')
                 Open-Section 'Aplicaciones vigiladas'
-                $row = Wait-Until { Find-Cell $script:main 'GuardianPCPro.exe' } 'El ejecutable elegido no apareció.' 20
+                $row = Wait-Until {
+                    $grid = Find-Control $script:main '' $controlType::DataGrid -Visible
+                    if ($grid) { Find-Cell $grid 'GuardianPCPro.exe' }
+                } 'El ejecutable elegido no apareció.' 20
                 Select-GridRow $row
                 $expander = Assert-Visible $script:main 'Ficha de la aplicación seleccionada'
                 $expander.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
                 Open-Detail 'Conexiones'
                 [void](Assert-Visible $script:main 'Referencia de destinos habituales')
+                'Se vigiló el ejecutable de Guardian desde la tabla de procesos y se abrió su ficha de conexiones.'
             }
             Run-Case 'Captura de aplicaciones vigiladas' {
                 Open-Section 'Aplicaciones vigiladas'

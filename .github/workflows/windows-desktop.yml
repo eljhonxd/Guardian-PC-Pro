@@ -57,6 +57,8 @@ jobs:
         if: always()
         with:
           name: GuardianPCPro-0.6.0-${{ matrix.perfil }}
-          path: ${{ runner.temp }}/guardian-desktop-evidence/
+          path: |
+            ${{ runner.temp }}/guardian-desktop-evidence/
+            docs/CLOUD_DESKTOP_VALIDATION.md
           if-no-files-found: error
           compression-level: 2

@@ -87,6 +87,34 @@ public static class GuardianDesktopNative
         if (!queued) throw new InvalidOperationException("El diálogo de Guardian no recibió la confirmación.");
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MouseInput
+    {
+        public int X, Y;
+        public uint Data, Flags, Time;
+        public IntPtr Extra;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Input { public uint Type; public MouseInput Mouse; }
+
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint SendInput(uint count, Input[] events, int size);
+
+    public static void Click(IntPtr window, int x, int y)
+    {
+        Rect bounds;
+        if (!IsForeground(window) || !GetWindowRect(window, out bounds) ||
+            x < bounds.Left || x >= bounds.Right || y < bounds.Top || y >= bounds.Bottom)
+            throw new InvalidOperationException("El punto de la tabla quedó fuera de la ventana activa.");
+        if (!SetCursorPos(x, y)) throw new InvalidOperationException("Windows no pudo colocar el puntero.");
+        var events = new[] { new Input { Mouse = new MouseInput { Flags = 2 } },
+            new Input { Mouse = new MouseInput { Flags = 4 } } };
+        if (SendInput(2, events, Marshal.SizeOf(typeof(Input))) != 2)
+            throw new InvalidOperationException("Windows no pudo pulsar la celda visible.");
+    }
+
     public static void EnablePerMonitorDpi()
     {
         SetProcessDpiAwarenessContext(new IntPtr(-4));
