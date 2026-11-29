@@ -18,6 +18,7 @@ public sealed partial class VaultViewModel(VaultStore store) : ObservableObject
     private Task? work;
     private byte[]? key;
     private bool closing;
+    private bool refreshing;
     private int lockVersion;
     private VaultLocation? openLocation;
     private VaultContents? contents;
@@ -64,6 +65,7 @@ public sealed partial class VaultViewModel(VaultStore store) : ObservableObject
         FolderPath = "";
         Selection = "Selecciona los archivos o carpetas que quieres copiar.";
         Unlocked = false;
+        Progress = 0;
         HasRecovery = false;
         Heading = "Bóveda bloqueada";
         Files = [];
@@ -95,8 +97,9 @@ public sealed partial class VaultViewModel(VaultStore store) : ObservableObject
         await RunAsync(async token =>
         {
             var created = await store.CreateAsync(name, password, recovery, token);
-            confirmedRecovery = recovery?.ToArray();
             await RefreshCoreAsync(token, created.Path);
+            token.ThrowIfCancellationRequested();
+            confirmedRecovery = recovery?.ToArray();
             Status = "Bóveda creada y verificada. Desbloquéala para importar copias.";
         });
         return confirmedRecovery;
@@ -144,6 +147,7 @@ public sealed partial class VaultViewModel(VaultStore store) : ObservableObject
         var meter = NewProgress();
         await store.ImportAsync(vault, identity, paths, meter, token);
         var result = await store.ReadAsync(vault, identity, token);
+        await RefreshCoreAsync(token, vault.Path);
         token.ThrowIfCancellationRequested();
         SetContents(result);
         importPaths = [];
@@ -185,7 +189,7 @@ public sealed partial class VaultViewModel(VaultStore store) : ObservableObject
 
     partial void OnSelectedVaultChanged(VaultLocation? value)
     {
-        if (Unlocked && value?.Path != openLocation?.Path) RequestLock("Se bloqueó la bóveda anterior.");
+        if (!refreshing && Unlocked && value?.Path != openLocation?.Path) RequestLock("Se bloqueó la bóveda anterior.");
     }
 
     private void CheckIdle(object? sender, EventArgs e)
@@ -212,8 +216,16 @@ public sealed partial class VaultViewModel(VaultStore store) : ObservableObject
     private async Task RefreshCoreAsync(CancellationToken token, string? select = null)
     {
         string? old = select ?? SelectedVault?.Path;
-        Vaults = await Task.Run(() => store.List(token), token);
-        SelectedVault = Vaults.FirstOrDefault(v => v.Path == old) ?? Vaults.FirstOrDefault();
+        var listed = await Task.Run(() => store.List(token), token);
+        token.ThrowIfCancellationRequested();
+        refreshing = true;
+        try
+        {
+            Vaults = listed;
+            SelectedVault = Vaults.FirstOrDefault(v => v.Path == old) ?? Vaults.FirstOrDefault();
+        }
+        finally { refreshing = false; }
+        if (Unlocked && SelectedVault?.Path != openLocation?.Path) RequestLock();
     }
 
     private Progress<int> NewProgress()

@@ -12,9 +12,10 @@ function Send-VaultSyntheticSecret($Window, [string]$Id) {
     [Windows.Forms.SendKeys]::SendWait('Guardian Vault fixture 650184')
 }
 
-function Initialize-VaultFixture {
+function Initialize-VaultFixture([switch]$Capture) {
     Open-Section 'Guardian Vault'
     Open-OptimizerTab 'VaultCreateTab'
+    if ($Capture) { [void](Save-Png $script:main 'vault-08-creacion') }
     Set-Filter $script:main 'Nombre de bóveda' 'Bóveda de prueba'
     Focus-Window $script:mainHandle
     Send-VaultSyntheticSecret $script:main 'VaultNewPassword'
@@ -45,7 +46,9 @@ function Invoke-VaultDesktop {
         $file = Join-Path $root 'Muestra-ñ.txt'
         [IO.File]::WriteAllText($file, 'Archivo sintético de prueba local.')
         $original = (Get-FileHash -LiteralPath $file).Hash
-        Initialize-VaultFixture
+        Initialize-VaultFixture -Capture
+        Open-OptimizerTab 'VaultImportTab'
+        [void](Save-Png $script:main 'vault-09-importar')
         Invoke-VaultImportFixture $file
         Open-OptimizerTab 'VaultListTab'
         [void](Wait-Until { Find-Cell $script:main 'Muestra-ñ.txt' } 'No apareció el archivo cifrado.')
@@ -55,6 +58,9 @@ function Invoke-VaultDesktop {
         Wait-VaultStatus 'Bóveda bloqueada.'
         [void](Assert-Visible $script:main 'Bóveda bloqueada' $controlType::Text)
         if (Find-Cell $script:main 'Muestra-ñ.txt') { throw 'El archivo siguió visible tras bloquear.' }
+        if (Find-Control $script:main 'Progreso de la operación' $controlType::ProgressBar -Visible) {
+            throw 'La barra de progreso seguía visible después del bloqueo.'
+        }
         [void](Save-Png $script:main 'vault-02-bloqueada')
         'La copia apareció tras importarse y su nombre desapareció al bloquear. No cambió el SHA-256 del original.'
     }
