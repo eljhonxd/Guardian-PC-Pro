@@ -1,6 +1,7 @@
 """Create a CycloneDX inventory of the actual Windows publish and its resolved dependencies."""
 
 import argparse
+import base64
 import hashlib
 import json
 import re
@@ -37,6 +38,7 @@ def main():
     parser.add_argument("--publish", type=Path, required=True)
     parser.add_argument("--assets", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--nuget-signatures", type=Path, required=True)
     args = parser.parse_args()
     packages = json.loads(args.assets.read_text(encoding="utf-8-sig"))
     engine = args.publish / "GuardianVaultEngine.exe"
@@ -66,6 +68,21 @@ def main():
     relations[app_ref].update([engine_ref, sdk_ref])
     target = next(items for name, items in packages["targets"].items() if name.endswith("/win-x64"))
     package_roots = [Path(root) for root in packages["packageFolders"]]
+    signed_archives = set()
+
+    def nuget_archive(name, version, relative):
+        file = f"{name.lower()}.{version.lower()}.nupkg"
+        path = next((root / relative / file for root in package_roots if (root / relative / file).is_file()), None)
+        if path is None:
+            raise FileNotFoundError(f"No se encontró el paquete restaurado {name}/{version}.")
+        with path.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha512").digest()
+        expected = path.with_suffix(".nupkg.sha512").read_text(encoding="utf-8-sig").strip()
+        if base64.b64encode(digest).decode("ascii") != expected:
+            raise ValueError(f"El SHA-512 del paquete {name}/{version} no coincide con el registro de NuGet.")
+        signed_archives.add(path)
+        return {"alg": "SHA-512", "content": digest.hex()}
+
     by_name = {}
     for fullname, item in target.items():
         name, version = fullname.rsplit("/", 1)
@@ -78,6 +95,7 @@ def main():
         reference = component(name, version, "framework" if item["type"] == "runtimepack" else "library",
                               purl=f"pkg:nuget/{quote(name)}@{quote(version)}",
                               classification=f".NET {item['type']} in resolved win-x64 target", license_info=license_for(spec))
+        components[reference]["hashes"] = [nuget_archive(name, version, relative)]
         by_name[name] = (reference, item)
         relations[app_ref].add(reference)
     for reference, item in by_name.values():
@@ -86,6 +104,15 @@ def main():
     for framework in runtime["runtimeOptions"]["includedFrameworks"]:
         name, version = framework["name"], framework["version"]
         reference = component(name, version, "framework", classification="framework included in the self-contained publish")
+        runtime_package = f"{name}.Runtime.win-x64"
+        if runtime_package not in by_name:
+            pack_ref = component(runtime_package, version, "framework",
+                                 purl=f"pkg:nuget/{quote(runtime_package)}@{quote(version)}",
+                                 classification=".NET runtime package for the self-contained win-x64 publish")
+            components[pack_ref]["hashes"] = [nuget_archive(runtime_package, version, f"{runtime_package.lower()}/{version}")]
+        else:
+            pack_ref = by_name[runtime_package][0]
+        relations[reference].add(pack_ref)
         relations[app_ref].add(reference)
     for name in ("coreclr.dll", "PresentationFramework.dll"):
         path = args.publish / name
@@ -111,6 +138,11 @@ def main():
                 "components": list(components.values()),
                 "dependencies": [{"ref": ref, "dependsOn": sorted(depends_on)} for ref, depends_on in relations.items()]}
     args.output.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    result = subprocess.run(["dotnet", "nuget", "verify", "--all", *map(str, sorted(signed_archives))],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+    with args.nuget_signatures.open("wb") as output:
+        output.write(f"Paquetes verificados: {len(signed_archives)}\nCódigo de salida: {result.returncode}\n".encode("utf-8"))
+        output.write(result.stdout)
 
 
 if __name__ == "__main__":
