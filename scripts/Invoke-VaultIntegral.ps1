@@ -226,6 +226,7 @@ function Invoke-VaultExplorerDrag {
             Open-OptimizerTab 'VaultListTab'
             foreach ($path in $hashes.Keys) {
                 $leaf = [IO.Path]::GetFileName($path)
+                Set-Filter $script:main 'Buscar archivos de la bóveda' $leaf
                 [void](Wait-Until { Find-Cell $script:main $leaf } "El catálogo no muestra $leaf.")
             }
             [void](Save-Png $script:main 'vault-14-arrastre')
@@ -316,6 +317,7 @@ function Invoke-VaultOleDrag {
         [void](Wait-Until { Find-Cell $script:main $name } 'El archivo recibido no apareció en el catálogo.')
         foreach ($original in $extra,$nested) {
             $leaf = [IO.Path]::GetFileName($original)
+            Set-Filter $script:main 'Buscar archivos de la bóveda' $leaf
             [void](Wait-Until { Find-Cell $script:main $leaf } "El catálogo no muestra $leaf.")
         }
         if ((Get-FileHash -LiteralPath $extra).Hash -ne $otherHashes[0] -or

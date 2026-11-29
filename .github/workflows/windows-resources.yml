@@ -66,8 +66,12 @@ jobs:
           }
           $output = "$env:RUNNER_TEMP/guardian-desktop-evidence"
           [ordered]@{ checkout=$env:GITHUB_SHA; perfil='${{ matrix.perfil }}'; segundosSolicitados=$seconds } | ConvertTo-Json > "$output/ensayo.json"
-          $mode = if ('${{ matrix.perfil }}' -like '*-pausa-*') { @('-MixedStability','-VaultMeasure','-VaultIntegral') } else { @('-ResourceStudy') }
-          & powershell.exe -NoProfile -NonInteractive -Sta -File ./scripts/Test-DesktopCloud.ps1 -Portable $env:GUARDIAN_PORTABLE -OutputDirectory $output -SkipInteractions -StabilitySeconds $seconds @mode
+          $scriptPath = (Resolve-Path ./scripts/Test-DesktopCloud.ps1).Path
+          if ('${{ matrix.perfil }}' -like '*-pausa-*') {
+              & powershell.exe -NoProfile -NonInteractive -Sta -File $scriptPath -Portable $env:GUARDIAN_PORTABLE -OutputDirectory $output -StabilitySeconds $seconds -SkipInteractions -MixedStability -VaultMeasure -VaultIntegral
+          } else {
+              & powershell.exe -NoProfile -NonInteractive -Sta -File $scriptPath -Portable $env:GUARDIAN_PORTABLE -OutputDirectory $output -StabilitySeconds $seconds -SkipInteractions -ResourceStudy
+          }
           exit $LASTEXITCODE
       - name: Graficar mediciones
         if: always()
