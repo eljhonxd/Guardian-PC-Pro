@@ -132,6 +132,22 @@ public sealed class VaultTests
             File.WriteAllText(source, "Contenido inofensivo");
             await fixture.Store.ImportAsync(vault, key, [source], null, token);
             string backup = await fixture.Store.BackupAsync(vault, key, fixture.Root, oldPassword, false, null, token);
+            var cleaner = new OptimizerFiles(fixture.Root);
+            string recoveryPath = Path.Combine(fixture.Root, $"recuperar-{Guid.NewGuid():N}.guardian-recovery");
+            Assert.Empty(cleaner.Inspect(token));
+            foreach (string location in new[] { vault.Path, backup })
+            {
+                string passwordFile = Path.Combine(location, "password.age");
+                byte[] before = await DigestAsync(passwordFile);
+                var candidate = new CleanupCandidate(passwordFile, new FileInfo(passwordFile).Length,
+                    DateTime.UtcNow.AddDays(-5), 0);
+                var relocation = new FileRelocation(candidate, recoveryPath);
+                Assert.Throws<IOException>(() => cleaner.Plan(candidate));
+                Assert.Throws<IOException>(() => cleaner.Move(relocation));
+                Assert.Throws<IOException>(() => cleaner.Move(relocation, restoring: true));
+                Assert.Throws<IOException>(() => cleaner.Purge(relocation));
+                Assert.Equal(before, await DigestAsync(passwordFile));
+            }
             await fixture.Store.ChangePasswordAsync(vault, key, newPassword, token);
             await Assert.ThrowsAsync<InvalidDataException>(() => fixture.Store.RestoreAsync(backup, newPassword, false, null, token));
             var restored = await fixture.Store.RestoreAsync(backup, oldPassword, false, null, token);
