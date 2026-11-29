@@ -120,6 +120,42 @@ public static class GuardianDesktopNative
             throw new InvalidOperationException("Windows no pudo pulsar la celda visible.");
     }
 
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+    [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool GetTokenInformation(IntPtr token, int information,
+        IntPtr buffer, uint length, out uint required);
+    [DllImport("advapi32.dll")] private static extern IntPtr GetSidSubAuthorityCount(IntPtr sid);
+    [DllImport("advapi32.dll")] private static extern IntPtr GetSidSubAuthority(IntPtr sid, uint index);
+
+    public static int IntegrityLevel(int pid)
+    {
+        IntPtr process = OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
+        if (process == IntPtr.Zero) return -1;
+        try
+        {
+            IntPtr token;
+            if (!OpenProcessToken(process, 8, out token)) return -1;
+            try
+            {
+                uint size;
+                GetTokenInformation(token, 25, IntPtr.Zero, 0, out size); // TokenIntegrityLevel
+                if (size < IntPtr.Size || size > 4096) return -1;
+                IntPtr buffer = Marshal.AllocHGlobal((int)size);
+                try
+                {
+                    if (!GetTokenInformation(token, 25, buffer, size, out size)) return -1;
+                    IntPtr sid = Marshal.ReadIntPtr(buffer);
+                    int count = Marshal.ReadByte(GetSidSubAuthorityCount(sid));
+                    return count > 0 ? Marshal.ReadInt32(GetSidSubAuthority(sid, (uint)(count - 1))) : -1;
+                }
+                finally { Marshal.FreeHGlobal(buffer); }
+            }
+            finally { CloseHandle(token); }
+        }
+        finally { CloseHandle(process); }
+    }
+
     public static void DragFile(IntPtr source, int fromX, int fromY, IntPtr destination, int toX, int toY)
     {
         Rect a, b;

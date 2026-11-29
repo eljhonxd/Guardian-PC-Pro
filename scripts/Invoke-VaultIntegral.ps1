@@ -156,8 +156,17 @@ function Invoke-VaultExplorerDrag {
             Add-Result 'Arrastre desde Explorador a Guardian Vault' 'PENDIENTE' $_.Exception.Message
             return
         }
+        $explorer = [IntPtr]([int64]$opened.HWND)
+        $explorerPid = $elementType::FromHandle($explorer).Current.ProcessId
+        $sourceIntegrity = [GuardianDesktopNative]::IntegrityLevel($explorerPid)
+        $targetIntegrity = [GuardianDesktopNative]::IntegrityLevel($script:appProcess.Id)
+        [ordered]@{ integridadExplorer=$sourceIntegrity; integridadGuardian=$targetIntegrity } |
+            ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $OutputDirectory 'vault-explorer-integridad.json')
+        if ($sourceIntegrity -ge 0 -and $targetIntegrity -gt $sourceIntegrity) {
+            Add-Result 'Arrastre desde Explorador a Guardian Vault' 'PENDIENTE' "Explorer ($sourceIntegrity) y Guardian ($targetIntegrity) tienen niveles distintos. Windows restringe el arrastre hacia un proceso de mayor nivel."
+            return
+        }
         Run-Case 'Arrastre desde Explorador a Guardian Vault' {
-            $explorer = [IntPtr]([int64]$opened.HWND)
             [GuardianDesktopNative]::Show($explorer, 9)
             [GuardianDesktopNative]::Resize($explorer, 398, 445)
             [GuardianDesktopNative]::Focus($explorer)
@@ -173,8 +182,13 @@ function Invoke-VaultExplorerDrag {
                 if (-not $candidate) { $candidate = Find-Control $window 'guardian-vault-arrastre' $controlType::ListItem -Visible }
                 $candidate
             } 'Explorer no expuso el archivo de prueba.'
-            $item = $node.Current.BoundingRectangle
-            [GuardianDesktopNative]::DragFile($explorer, [int]($item.Left + 14), [int]($item.Top + $item.Height / 2),
+            $selection = $null
+            if ($node.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$selection)) {
+                $selection.Select()
+            }
+            $clickable = New-Object Windows.Point
+            if (-not $node.TryGetClickablePoint([ref]$clickable)) { throw 'Explorer no expuso un punto de arrastre.' }
+            [GuardianDesktopNative]::DragFile($explorer, [int]$clickable.X, [int]$clickable.Y,
                 $script:mainHandle, [int]($bounds.Left + $bounds.Width / 2), [int]($bounds.Top + $bounds.Height / 2))
             $opened.Quit()
             $opened = $null
