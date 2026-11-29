@@ -48,4 +48,12 @@ Las pruebas de `ce8fdfd` ejecutaron el portable autocontenido en un escritorio i
 
 Windows aprobó 92 pruebas, incluidas la protección de archivos en uso, el rechazo de una restauración sobre un archivo existente y la eliminación permanente de un temporal sintético. Linux aprobó las 68 pruebas portables. La compilación verificó el EXE y el ZIP publicados leyendo sus SHA-256. [Instalador, portable y hashes](https://github.com/eljhonxd/Guardian-PC-Pro/actions/runs/46206252897/artifacts/15287717709) · [Resultados TRX](https://github.com/eljhonxd/Guardian-PC-Pro/actions/runs/46206252897/artifacts/15288220692)
 
-El perfil de 15 minutos registra RAM, memoria privada, CPU, hilos, identificadores, E/S, tamaño de SQLite y capacidad de respuesta. Sus resultados se publican con las gráficas y los errores observados. Los ensayos de equipo físico y escalas adicionales siguen en la lista de aceptación. [Ejecución de estabilidad](https://github.com/eljhonxd/Guardian-PC-Pro/actions/runs/46206252890)
+El perfil de 15 minutos de `ce8fdfd` duró 900,004 segundos. Guardian respondió en las 91 muestras y cerró con código 0. Windows mostró la ventana en 2,084 segundos y cerró el proceso en 119 ms. La consulta del registro de aplicaciones no devolvió excepciones ni bloqueos de Guardian. SQLite mantuvo 69 632 bytes y se observaron entre 13 y 29 hilos y entre 780 y 834 identificadores. Los contadores de E/S del proceso aumentaron en 3 185 649 bytes de lectura y 341 de escritura. Windows puede atender estas operaciones en caché.
+
+| Escenario | RAM media / pico (MiB) | Memoria privada media / pico (MiB) | CPU media / pico por intervalo |
+| --- | ---: | ---: | ---: |
+| Visible, monitorización activa | 152,43 / 202,74 | 82,32 / 92,51 | 0,588 % / 7,548 % |
+| Minimizado, monitorización activa | 70,63 / 102,41 | 84,02 / 87,87 | 0,155 % / 0,882 % |
+| Visible, monitorización defensiva pausada | 58,32 / 95,52 | 85,00 / 89,90 | 0,021 % / 0,463 % |
+
+Los porcentajes de CPU se calculan sobre los cuatro procesadores lógicos del runner. Las mediciones corresponden al proceso completo de Guardian y al escenario ensayado. Los ensayos de equipo físico, sesiones más largas y escalas adicionales siguen pendientes. [CSV, gráfica y registro de errores](https://github.com/eljhonxd/Guardian-PC-Pro/actions/runs/46206252890/artifacts/15288133479)
