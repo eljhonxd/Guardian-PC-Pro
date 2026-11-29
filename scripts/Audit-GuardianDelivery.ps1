@@ -27,13 +27,23 @@ try {
     $env:GOBIN = Join-Path $env:RUNNER_TEMP 'guardian-go-audit'
     $env:GOTELEMETRY = 'off'
     go install golang.org/x/vuln/cmd/govulncheck@v1.10.0 2> (Join-Path $destination 'govulncheck-install.log')
-    $goCode = $LASTEXITCODE
-    if ($goCode -eq 0) {
-        & (Join-Path $env:GOBIN 'govulncheck.exe') -mode=binary -json (Resolve-Path 'artifacts/win-x64/GuardianVaultEngine.exe').Path 1> (Join-Path $destination 'govulncheck-binary.jsonl') 2> (Join-Path $destination 'govulncheck-binary-stderr.txt')
+    $installCode = $LASTEXITCODE
+    $goCode = $null
+    $sourceCode = $null
+    if ($installCode -eq 0) {
+        $scan = Join-Path $env:GOBIN 'govulncheck.exe'
+        & $scan -mode=binary -json (Resolve-Path 'artifacts/win-x64/GuardianVaultEngine.exe').Path 1> (Join-Path $destination 'govulncheck-binary.jsonstream') 2> (Join-Path $destination 'govulncheck-binary-stderr.txt')
         $goCode = $LASTEXITCODE
+        Push-Location 'tools/guardian-vault'
+        try {
+            & $scan -mode=source -json ./... 1> (Join-Path $destination 'govulncheck-source.jsonstream') 2> (Join-Path $destination 'govulncheck-source-stderr.txt')
+            $sourceCode = $LASTEXITCODE
+        }
+        finally { Pop-Location }
     }
-    [ordered]@{ commit=$env:GITHUB_SHA; nugetExitCode=$nugetCode; goExitCode=$goCode
-        goFuente='https://vuln.go.dev'; nota='Verifica archivos de errores y hallazgos antes de interpretar un código o informe vacío.' } |
+    [ordered]@{ commit=$env:GITHUB_SHA; nugetExitCode=$nugetCode; goInstallExitCode=$installCode; goExitCode=$goCode
+        goSourceExitCode=$sourceCode; goFuente='https://vuln.go.dev'
+        nota='Comprueba los errores y cuenta los objetos finding. El código 0 en modo JSON no descarta hallazgos.' } |
         ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $destination 'estado.json')
 }
 finally { Pop-Location }
