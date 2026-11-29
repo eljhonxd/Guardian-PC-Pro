@@ -14,6 +14,8 @@ jobs:
       matrix:
         include:
           - { perfil: base-15m, segundos: 900 }
+          - { perfil: base-pausa-1h, segundos: 3600 }
+          - { perfil: candidato-pausa-1h, segundos: 3600 }
           - { perfil: candidato-15m, segundos: 900 }
           - { perfil: candidato-1h, segundos: 3600 }
           - { perfil: candidato-3h, segundos: 10800 }
@@ -25,11 +27,11 @@ jobs:
         run: '"RESOURCE_JOB_START=" + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() >> $env:GITHUB_ENV'
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
-        if: matrix.perfil != 'base-15m'
+        if: ${{ !startsWith(matrix.perfil, 'base-') }}
         with:
           global-json-file: global.json
       - uses: actions/setup-go@v6
-        if: matrix.perfil != 'base-15m'
+        if: ${{ !startsWith(matrix.perfil, 'base-') }}
         with:
           go-version: '1.27.4'
           cache-dependency-path: tools/guardian-vault/go.sum
@@ -39,7 +41,7 @@ jobs:
         run: |
           $output = "$env:RUNNER_TEMP/guardian-desktop-evidence"
           New-Item -ItemType Directory -Force $output | Out-Null
-          if ('${{ matrix.perfil }}' -eq 'base-15m') {
+          if ('${{ matrix.perfil }}' -like 'base-*') {
               ./scripts/Prepare-DesktopValidation.ps1 -Commit de18212968b3183c191eadd3cf10687bc26d94e4 -RunId 46277206611 -ArtifactId 15317046195
               $portable = "$env:RUNNER_TEMP/guardian-desktop-portable"
           } else {
@@ -64,7 +66,8 @@ jobs:
           }
           $output = "$env:RUNNER_TEMP/guardian-desktop-evidence"
           [ordered]@{ checkout=$env:GITHUB_SHA; perfil='${{ matrix.perfil }}'; segundosSolicitados=$seconds } | ConvertTo-Json > "$output/ensayo.json"
-          & powershell.exe -NoProfile -NonInteractive -Sta -File ./scripts/Test-DesktopCloud.ps1 -Portable $env:GUARDIAN_PORTABLE -OutputDirectory $output -SkipInteractions -ResourceStudy -StabilitySeconds $seconds
+          $mode = if ('${{ matrix.perfil }}' -like '*-pausa-*') { @('-MixedStability','-VaultMeasure','-VaultIntegral') } else { @('-ResourceStudy') }
+          & powershell.exe -NoProfile -NonInteractive -Sta -File ./scripts/Test-DesktopCloud.ps1 -Portable $env:GUARDIAN_PORTABLE -OutputDirectory $output -SkipInteractions -StabilitySeconds $seconds @mode
           exit $LASTEXITCODE
       - name: Graficar mediciones
         if: always()

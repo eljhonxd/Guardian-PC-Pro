@@ -239,7 +239,7 @@ public static class GuardianDesktopNative
         }
     }
 
-    public static IntPtr ShowFileDropFixture(string path)
+    public static IntPtr ShowFileDropFixture(string[] paths)
     {
         var ready = new TaskCompletionSource<IntPtr>();
         var thread = new Thread(delegate()
@@ -253,7 +253,7 @@ public static class GuardianDesktopNative
                     button.MouseDown += delegate(object sender, MouseEventArgs mouse)
                     {
                         if (mouse.Button != MouseButtons.Left) return;
-                        var data = new DataObject(DataFormats.FileDrop, new[] { path });
+                        var data = new DataObject(DataFormats.FileDrop, paths);
                         var effect = button.DoDragDrop(data, DragDropEffects.Copy);
                         form.Text = "Origen OLE sintético: " + effect;
                     };

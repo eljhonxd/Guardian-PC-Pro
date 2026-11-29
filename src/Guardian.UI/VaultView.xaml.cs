@@ -138,17 +138,30 @@ public partial class VaultView : UserControl
         else Model.Status = "Escribe una ruta local completa.";
     }
 
-    private void DragFiles(object sender, DragEventArgs e)
-    {
-        e.Effects = Model.Unlocked && !Model.Busy && e.Data.GetDataPresent(DataFormats.FileDrop)
-            ? DragDropEffects.Copy : DragDropEffects.None;
-        e.Handled = true;
-    }
+    private void DragFiles(object sender, DragEventArgs e) => ReceiveFiles(e, drop: false);
 
-    private void DropFiles(object sender, DragEventArgs e)
+    private void DropFiles(object sender, DragEventArgs e) => ReceiveFiles(e, drop: true);
+
+    private void ReceiveFiles(DragEventArgs e, bool drop)
     {
-        if (e.Data.GetData(DataFormats.FileDrop) is string[] paths) Model.SelectImports(paths);
         e.Handled = true;
+        e.Effects = DragDropEffects.None;
+        if (!Model.Unlocked || Model.Busy || !e.AllowedEffects.HasFlag(DragDropEffects.Copy)) return;
+        try
+        {
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop, autoConvert: false)) return;
+            if (drop)
+            {
+                if (e.Data.GetData(DataFormats.FileDrop, autoConvert: false) is not string[] { Length: > 0 } paths) return;
+                Model.SelectImports(paths);
+            }
+            e.Effects = DragDropEffects.Copy;
+        }
+        catch (COMException)
+        {
+            // The shell may withdraw its OLE object before the target receives the drop.
+            if (drop) Model.Status = "El origen dejó de ofrecer los archivos. Puedes usar Elegir archivos o Elegir carpeta.";
+        }
     }
 
     private async void Import(object sender, RoutedEventArgs e) => await Model.ImportAsync();

@@ -226,6 +226,8 @@ function Select-GridRow($Cell) {
 
 function Observe-Stability([int]$Duration) {
     $meter = [Diagnostics.Stopwatch]::StartNew()
+    $nextTypes = 0
+    $lastTypesPhase = $null
     $previousTime = 0.0
     $previousCpu = $null
     $phase = 'visible-activa'
@@ -299,6 +301,11 @@ function Observe-Stability([int]$Duration) {
         $cpuPct = if ($null -ne $previousCpu -and $elapsedSinceSample -ge 1 -and $cpu -ge $previousCpu) {
             [Math]::Round(100 * ($cpu - $previousCpu) / ($elapsedSinceSample * $environment.procesadoresLogicos), 3)
         }
+        if ($env:GUARDIAN_HANDLE_TOOL -and ($seconds -ge $nextTypes -or $lastTypesPhase -ne $phase)) {
+            Write-HandleTypes $script:appProcess $phase ([int]$seconds)
+            $nextTypes = $seconds + 90
+            $lastTypesPhase = $phase
+        }
         $responds = $script:appProcess.Responding
         $samples.Add([pscustomobject]@{
             utc = [DateTime]::UtcNow.ToString('o'); segundos = [Math]::Round($seconds, 3)
@@ -307,6 +314,8 @@ function Observe-Stability([int]$Duration) {
             hilos = $script:appProcess.Threads.Count; cpuAcumuladaSeg = [Math]::Round($cpu, 4)
             cpuPctEquipo = $cpuPct; responde = $responds; escenario = $phase
             identificadores = $script:appProcess.HandleCount
+            gdi = [GuardianDesktopNative]::GetGuiResources($script:appProcess.Handle,0)
+            user = [GuardianDesktopNative]::GetGuiResources($script:appProcess.Handle,1)
             lecturaProcesoBytes = $(if ($null -ne $io) { $io[0] })
             escrituraProcesoBytes = $(if ($null -ne $io) { $io[1] })
             sqliteBytes = $(if ($db) { $db.Length } else { 0 })
@@ -351,6 +360,7 @@ $listener = $null
 $loopClient = $null
 $loopServer = $null
 try {
+    if ($env:GUARDIAN_HANDLE_TOOL) { . (Join-Path $PSScriptRoot 'Invoke-ResourceStudy.ps1') }
     if (Test-Path (Join-Path $env:LOCALAPPDATA 'GuardianPCPro\guardian.db')) {
         throw 'El perfil de prueba ya contiene historial de Guardian.'
     }
@@ -362,6 +372,7 @@ try {
     $startup.procesoMs = $start.ElapsedMilliseconds
     if (-not $script:captureAvailable) {
         Add-Result 'Escritorio gráfico' 'PENDIENTE' 'No hay escritorio de entrada interactivo. No se intentó capturar ni interactuar.'
+        if ($ResourceStudy) { throw 'El estudio por escenarios necesita un escritorio interactivo.' }
         Add-Result 'Supervivencia del proceso' 'PASA' (Observe-Stability $StabilitySeconds)
     }
     else {

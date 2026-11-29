@@ -1,17 +1,33 @@
-# Runs only in a disposable CI profile with its own synthetic vault.
+﻿# Runs only in a disposable CI profile with its own synthetic vault.
 function Write-HandleTypes($process, $phase, $seconds) {
     $lines = & $env:GUARDIAN_HANDLE_TOOL -accepteula -nobanner -a -p $process.Id
     if ($LASTEXITCODE -ne 0) { throw "Handle no pudo observar el PID $($process.Id)." }
     $types = @{}
+    $known = @{}
     foreach ($line in $lines) {
         if ($line -match '^\s*[0-9A-Fa-f]+:\s+(\S+)') {
             $type = $Matches[1]
             $types[$type] = 1 + [int]$types[$type]
+            # Keep only coarse, recognizable classes. Never write object names or paths.
+            if ($type -eq 'File') {
+                $family = switch -Regex ($line) {
+                    '\\guardian\.db(?:-wal|-shm|-journal)?\s*$' { 'SQLite Guardian'; break }
+                    '\\Device\\NamedPipe\\GuardianPCPro-Alerts-' { 'Canal de avisos Guardian'; break }
+                    '\.guardianvault(?:\\|\s*$)' { 'Archivo de bóveda'; break }
+                    '\\Device\\NamedPipe\\' { 'Otra tubería'; break }
+                    default { 'Otro archivo o dispositivo' }
+                }
+                $known[$family] = 1 + [int]$known[$family]
+            }
         }
     }
     if (-not $types.Count) { throw 'Handle no devolvió tipos de objeto para Guardian.' }
     $counts = foreach ($name in $types.Keys) {
         [pscustomobject]@{ segundos=$seconds; escenario=$phase; tipo=$name; cantidad=$types[$name] }
+    }
+    foreach ($family in $known.Keys) {
+        [pscustomobject]@{ segundos=$seconds; escenario=$phase; familia=$family; cantidad=$known[$family] } |
+            Export-Csv -Encoding UTF8 -NoTypeInformation -Append -LiteralPath (Join-Path $OutputDirectory 'familias-archivo.csv')
     }
     $counts | Export-Csv -Encoding UTF8 -NoTypeInformation -Append -LiteralPath (Join-Path $OutputDirectory 'tipos-handles.csv')
 }
@@ -30,6 +46,7 @@ function Invoke-ResourceStudy([int]$duration) {
     $meter = [Diagnostics.Stopwatch]::StartNew()
     $previousCpu = $process.TotalProcessorTime.TotalSeconds
     $previousSeconds = 0
+    $db = Join-Path $env:LOCALAPPDATA 'GuardianPCPro/guardian.db'
     $nextTypes = 0
     $nextAction = 0
     $cycles = 0
@@ -100,10 +117,15 @@ function Invoke-ResourceStudy([int]$duration) {
         $cpu = $process.TotalProcessorTime.TotalSeconds
         $io = [GuardianDesktopNative]::ReadProcessIo($process.Handle)
         $children = @(Get-CimInstance Win32_Process -Filter ("ParentProcessId=" + $process.Id) -ErrorAction Stop)
+        $storage = @(foreach ($suffix in '', '-wal', '-shm') {
+            $info = Get-Item -LiteralPath ($db + $suffix) -ErrorAction SilentlyContinue
+            if ($info) { $info.Length } else { 0 }
+        })
         $row = [pscustomobject]@{
             escenario=$phase; segundos=[Math]::Round($seconds,3); utc=[DateTime]::UtcNow.ToString('o')
             ramMiB=[Math]::Round($process.WorkingSet64/1MB,3); privadaMiB=[Math]::Round($process.PrivateMemorySize64/1MB,3)
             cpuPctEquipo=[Math]::Round(100*($cpu-$previousCpu)/[Math]::Max(0.001,$seconds-$previousSeconds)/[Environment]::ProcessorCount,3)
+            cpuAcumuladaSeg=$cpu; sqliteBytes=$storage[0]; walBytes=$storage[1]; shmBytes=$storage[2]
             hilos=$process.Threads.Count; identificadores=$process.HandleCount; hijos=$children.Count
             gdi=[GuardianDesktopNative]::GetGuiResources($process.Handle,0); user=[GuardianDesktopNative]::GetGuiResources($process.Handle,1)
             lecturaProcesoBytes=$io[0]; escrituraProcesoBytes=$io[1]; responde=$process.Responding

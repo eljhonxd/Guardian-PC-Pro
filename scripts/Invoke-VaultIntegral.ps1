@@ -74,7 +74,8 @@ function Invoke-VaultIntegralTransfers {
                         $rows.Add([pscustomobject]@{
                             utc=$stamp; pid=$process.Id; nombre=$process.ProcessName; inicioUtc=$process.StartTime.ToUniversalTime().ToString('o')
                             ramBytes=$process.WorkingSet64; privadaBytes=$process.PrivateMemorySize64
-                            hilos=$process.Threads.Count; cpuSegundos=$cpu.TotalSeconds
+                            hilos=$process.Threads.Count; cpuSegundos=$cpu.TotalSeconds; identificadores=$process.HandleCount
+                            gdi=[GuardianDesktopNative]::GetGuiResources($process.Handle,0); user=[GuardianDesktopNative]::GetGuiResources($process.Handle,1)
                             ioLecturaBytes=$io[0]; ioEscrituraBytes=$io[1]; responde=$process.Responding
                         })
                     }
@@ -133,9 +134,17 @@ function Invoke-VaultIntegralTransfers {
 function Invoke-VaultExplorerDrag {
     $staging = Join-Path $env:RUNNER_TEMP 'VaultDragFixture'
     [void](New-Item -ItemType Directory -Force -Path $staging)
-    $name = 'guardian-vault-arrastre.txt'
+    $extra = Join-Path $staging 'segundo-中.txt'
+    $folder = Join-Path $staging 'carpeta-ú'
+    [void](New-Item -ItemType Directory -Path $folder -Force)
+    $nested = Join-Path $folder 'archivo-interno.txt'
+    [IO.File]::WriteAllText($extra, 'Segunda muestra de Explorer.')
+    [IO.File]::WriteAllText($nested, 'Muestra dentro de carpeta propia.')
+    $name = 'guardian-arrastre-ñ.txt'
     $file = Join-Path $staging $name
     Set-Content -LiteralPath $file -Value 'Archivo inofensivo para arrastrar.'
+    $hashes = @{}
+    foreach ($path in $file,$extra,$nested) { $hashes[$path] = (Get-FileHash -LiteralPath $path).Hash }
     $shell = New-Object -ComObject Shell.Application
     $opened = $null
     try {
@@ -180,27 +189,45 @@ function Invoke-VaultExplorerDrag {
             $window = $elementType::FromHandle($explorer)
             $node = Wait-Until {
                 $candidate = Find-Control $window $name $controlType::ListItem -Visible
-                if (-not $candidate) { $candidate = Find-Control $window 'guardian-vault-arrastre' $controlType::ListItem -Visible }
+                if (-not $candidate) { $candidate = Find-Control $window ([IO.Path]::GetFileNameWithoutExtension($name)) $controlType::ListItem -Visible }
                 $candidate
             } 'Explorer no expuso el archivo de prueba.'
             $selection = $node.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern)
             $selection.Select()
             [void](Wait-Until { $selection.Current.IsSelected } 'Explorer no seleccionó el archivo sintético.')
+            [Windows.Forms.SendKeys]::SendWait('^a')
+            $view = $opened.Document
+            try {
+                [void](Wait-Until { $view.SelectedItems().Count -eq 3 } 'Explorer no seleccionó los tres elementos.')
+            } finally { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($view) }
             $icon = $node.Current.BoundingRectangle
-            $x = [int]($icon.Left + [Math]::Min(15, $icon.Width / 2))
-            $y = [int]($icon.Top + $icon.Height / 2)
+            # Explorer's UIA row can extend past the window. Locate the displayed filename itself.
+            $label = Find-Control $node '' $controlType::Text -Visible
+            if ($label -and $label.Current.BoundingRectangle.Width -gt 5) {
+                $labelRect = $label.Current.BoundingRectangle
+                $x = [int]($labelRect.Left + [Math]::Min(18,$labelRect.Width / 2))
+                $y = [int]($labelRect.Top + $labelRect.Height / 2)
+            } else {
+                $x = [int]($icon.Left + [Math]::Min(45,$icon.Width / 2))
+                $y = [int]($icon.Top + $icon.Height / 2)
+            }
             [ordered]@{ x=$x; y=$y; ancho=$icon.Width; alto=$icon.Height } |
                 ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $OutputDirectory 'vault-explorer-icono.json')
             [GuardianDesktopNative]::DragFile($explorer, $x, $y,
                 $script:mainHandle, [int]($bounds.Left + $bounds.Width / 2), [int]($bounds.Top + $bounds.Height / 2), $true)
-            [void](Wait-Until { Find-Cell $script:main $name } 'La vista no recibió el archivo arrastrado.')
+            [void](Wait-Until { Find-Cell $script:main '3 elementos por copiar' } 'La vista no recibió la selección de Explorer.')
             $opened.Quit()
             $opened = $null
             Invoke-OptimizerButton 'VaultImport'
             Wait-VaultStatus 'Copias cifradas verificadas.'
-            if (-not (Test-Path -LiteralPath $file)) { throw 'El original dejó de estar disponible después del arrastre.' }
+            foreach ($path in $hashes.Keys) {
+                if ((Get-FileHash -LiteralPath $path).Hash -ne $hashes[$path]) { throw 'Cambió un original tras el arrastre.' }
+            }
             Open-OptimizerTab 'VaultListTab'
-            [void](Wait-Until { Find-Cell $script:main $name } 'El archivo importado por arrastre no apareció.')
+            foreach ($path in $hashes.Keys) {
+                $leaf = [IO.Path]::GetFileName($path)
+                [void](Wait-Until { Find-Cell $script:main $leaf } "El catálogo no muestra $leaf.")
+            }
             [void](Save-Png $script:main 'vault-14-arrastre')
             'Se arrastró un archivo sintético de Explorer y se conservó el original.'
         }
@@ -259,19 +286,27 @@ function Invoke-VaultOleDrag {
     $file = Join-Path $env:RUNNER_TEMP $name
     Set-Content -LiteralPath $file -Value 'Archivo inofensivo para probar el destino OLE.'
     $expected = (Get-FileHash -LiteralPath $file).Hash
+    $extra = Join-Path $env:RUNNER_TEMP 'múltiple-中.txt'
+    $folder = Join-Path $env:RUNNER_TEMP 'carpeta-ñ'
+    [void](New-Item -ItemType Directory -Path $folder -Force)
+    $nested = Join-Path $folder 'interior-ü.txt'
+    [IO.File]::WriteAllText($extra, 'Segundo original de prueba.')
+    [IO.File]::WriteAllText($nested, 'Contenido de una carpeta sintética.')
+    $otherHashes = @((Get-FileHash -LiteralPath $extra).Hash,(Get-FileHash -LiteralPath $nested).Hash)
     $source = [IntPtr]::Zero
     try {
         Reopen-VaultFixture
         Open-OptimizerTab 'VaultImportTab'
         $target = Wait-Until { Find-Control $script:main '' $controlType::Text 'VaultDropLabel' -Visible } 'No aparece la zona de arrastre.'
         $bounds = $target.Current.BoundingRectangle
-        $source = [GuardianDesktopNative]::ShowFileDropFixture($file)
+        $source = [GuardianDesktopNative]::ShowFileDropFixture([string[]]@($file,$extra,$folder))
         Focus-Window $source
         $window = $elementType::FromHandle($source)
         $point = [GuardianDesktopNative]::ClientCenter($source)
         [GuardianDesktopNative]::DragFile($source, $point[0], $point[1],
             $script:mainHandle, [int]($bounds.Left + $bounds.Width / 2), [int]($bounds.Top + $bounds.Height / 2))
         [void](Wait-Until { $window.Current.Name -like '*: Copy' } 'El destino no aceptó la copia OLE.')
+        [void](Wait-Until { Find-Cell $script:main '3 elementos por copiar' } 'Guardian no recibió toda la selección.')
         [void](Wait-Until { Find-Cell $script:main $name } 'Guardian no mostró el archivo recibido por OLE.')
         [GuardianDesktopNative]::Close($source)
         $source = [IntPtr]::Zero
@@ -279,9 +314,15 @@ function Invoke-VaultOleDrag {
         Wait-VaultStatus 'Copias cifradas verificadas.'
         Open-OptimizerTab 'VaultListTab'
         [void](Wait-Until { Find-Cell $script:main $name } 'El archivo recibido no apareció en el catálogo.')
+        foreach ($original in $extra,$nested) {
+            $leaf = [IO.Path]::GetFileName($original)
+            [void](Wait-Until { Find-Cell $script:main $leaf } "El catálogo no muestra $leaf.")
+        }
+        if ((Get-FileHash -LiteralPath $extra).Hash -ne $otherHashes[0] -or
+            (Get-FileHash -LiteralPath $nested).Hash -ne $otherHashes[1]) { throw 'Cambió un original de la selección múltiple.' }
         if ((Get-FileHash -LiteralPath $file).Hash -ne $expected) { throw 'Cambió el archivo original.' }
         [void](Save-Png $script:main 'vault-16-arrastre-ole')
-        'Un origen WinForms entregó un archivo por OLE a la ventana WPF. Guardian cifró la copia y conservó el SHA-256 original.'
+        'WinForms entregó dos archivos y una carpeta por OLE. Los tres archivos aparecieron en el catálogo y conservaron su SHA-256 original.'
     }
     finally {
         if ($source -ne [IntPtr]::Zero) { [GuardianDesktopNative]::Close($source) }
