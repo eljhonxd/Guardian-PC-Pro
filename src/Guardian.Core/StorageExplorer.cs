@@ -18,6 +18,7 @@ public static class StorageExplorer
         ArgumentOutOfRangeException.ThrowIfNegative(hashByteLimit);
         token.ThrowIfCancellationRequested();
         LocalPathGuard.ValidateExisting(root);
+        if (VaultPaths.IsProtected(root)) throw new ArgumentException("Esta ubicación está reservada para Guardian Vault.");
         var entries = new List<StorageItem>();
         var categories = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         var folders = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
@@ -44,6 +45,11 @@ public static class StorageExplorer
                     examined++;
                     try
                     {
+                        if (VaultPaths.IsProtected(path))
+                        {
+                            skipped++;
+                            continue;
+                        }
                         var attributes = File.GetAttributes(path);
                         if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Offline |
                             FileAttributes.System | FileAttributes.Device | FileAttributes.Hidden |

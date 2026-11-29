@@ -792,6 +792,9 @@
             <TabItem Header="Optimización" ToolTip="Guardian Optimizer" Tag="&#xE950;" AutomationProperties.AutomationId="GuardianOptimizerTab">
                 <ui:OptimizerView x:Name="OptimizerPanel"/>
             </TabItem>
+            <TabItem Header="Guardian Vault" ToolTip="Guardian Vault" Tag="&#xE72E;" AutomationProperties.AutomationId="GuardianVaultTab">
+                <ui:VaultView x:Name="VaultPanel"/>
+            </TabItem>
         </TabControl>
     </DockPanel>
 </Window>

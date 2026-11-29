@@ -11,18 +11,24 @@ public partial class MainWindow : Window
 {
     private readonly MainViewModel model;
     private readonly OptimizerViewModel optimizer;
+    private readonly VaultViewModel vault;
+    private bool vaultVisible;
     private readonly Forms.NotifyIcon tray;
     private readonly System.Drawing.Icon icon;
     private bool finishing;
     private bool allowClose;
 
-    public MainWindow(MainViewModel model, OptimizerViewModel optimizer)
+    public MainWindow(MainViewModel model, OptimizerViewModel optimizer, VaultViewModel vault)
     {
         this.model = model;
         this.optimizer = optimizer;
+        this.vault = vault;
+        optimizer.VaultOperationActive = () => vault.Busy;
         DataContext = model;
         InitializeComponent();
         OptimizerPanel.DataContext = optimizer;
+        VaultPanel.DataContext = vault;
+        Microsoft.Win32.SystemEvents.SessionSwitch += SessionSwitch;
 
         using var resource = Application.GetResourceStream(new Uri("/GuardianPCPro;component/Assets/Guardian.ico", UriKind.Relative)).Stream;
         using var original = new System.Drawing.Icon(resource, 32, 32);
@@ -97,6 +103,15 @@ public partial class MainWindow : Window
         bool visible = IsVisible && WindowState != WindowState.Minimized;
         model.SetPresentationActive(visible);
         optimizer.SetPresentation(visible && ReferenceEquals(Navigation?.SelectedContent, OptimizerPanel) && OptimizerPanel is not null);
+        bool showVault = visible && VaultPanel is not null && ReferenceEquals(Navigation?.SelectedContent, VaultPanel);
+        if (showVault == vaultVisible) return;
+        vaultVisible = showVault;
+        if (showVault) VaultPanel!.Enter();
+        else
+        {
+            VaultPanel?.ClearSecrets();
+            vault.Leave();
+        }
     }
 
     private void SwitchSection(object sender, SelectionChangedEventArgs e)
@@ -110,6 +125,18 @@ public partial class MainWindow : Window
         {
             FillBehavior = FillBehavior.Stop
         });
+    }
+
+    internal void LockVaultForSession()
+    {
+        VaultPanel.ClearSecrets();
+        vault.RequestLock("Bóveda bloqueada por el estado de la sesión de Windows.");
+    }
+
+    private void SessionSwitch(object sender, Microsoft.Win32.SessionSwitchEventArgs e)
+    {
+        if (e.Reason is Microsoft.Win32.SessionSwitchReason.SessionLock or Microsoft.Win32.SessionSwitchReason.SessionLogoff)
+            _ = Dispatcher.InvokeAsync(LockVaultForSession, System.Windows.Threading.DispatcherPriority.Send);
     }
 
     private void HideToTray(object sender, RoutedEventArgs e) => Hide();
@@ -164,7 +191,7 @@ public partial class MainWindow : Window
         IsEnabled = false;
         try
         {
-            await Task.WhenAll(model.ShutdownAsync(), optimizer.ShutdownAsync());
+            await Task.WhenAll(model.ShutdownAsync(), optimizer.ShutdownAsync(), vault.FinishAsync());
         }
         catch (Exception error)
         {
@@ -172,6 +199,7 @@ public partial class MainWindow : Window
         }
         finally
         {
+            Microsoft.Win32.SystemEvents.SessionSwitch -= SessionSwitch;
             SystemParameters.StaticPropertyChanged -= OnSystemAppearanceChanged;
             model.ThemeChanged -= SetTheme;
             model.BackdropChanged -= ApplyBackdrop;

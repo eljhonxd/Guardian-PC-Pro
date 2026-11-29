@@ -87,6 +87,8 @@ public sealed partial class OptimizerViewModel(string dataPath) : ObservableObje
     [ObservableProperty] private string? gamingTarget;
     [ObservableProperty] private string? productivityTarget;
 
+    public Func<bool>? VaultOperationActive { private get; set; }
+
     public bool QuietPresentation => Profile != "Normal";
 
     public void SetPresentation(bool value)

@@ -46,3 +46,7 @@ Linux admite compilación cruzada mediante `EnableWindowsTargeting`. La ejecuci�
 ## Guardian Optimizer
 
 Abre **Optimización** para consultar recursos, analizar carpetas propias y revisar cambios antes de confirmarlos. [Uso, fuentes y límites](docs/OPTIMIZER.md)
+
+## Guardian Vault
+
+Protege copias de archivos propios mediante cifrado local. [Guía de uso y recuperación](docs/VAULT.md)

@@ -29,6 +29,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: tools/guardian-vault/go.sum
       - name: Preparar motor YARA para pruebas sintéticas
         run: ./scripts/Install-Yara-Fixture-CI.ps1
       - run: ./scripts/Test-Windows.ps1
@@ -46,6 +50,7 @@ jobs:
             docs/PHASE_6_AUDIT.md
             docs/CLOUD_AUDIT_RESULTS.md
             docs/OPTIMIZER.md
+            docs/VAULT.md
             docs/PRIVACY_CLOUD_AUDIT.md
             docs/PHASE_5_AUDIT.md
             docs/DIAGNOSTICS.md
@@ -115,7 +120,8 @@ jobs:
           try {
               $provided = (Get-Item -LiteralPath $key).GetValue('')
               $expected = '"{0}" "%1"' -f (Join-Path $target 'GuardianPCPro.exe')
-              if ($provided -ne $expected -or -not (Test-Path -LiteralPath (Join-Path $target 'WINDOWS_DESKTOP_GUIDE.html'))) {
+              if ($provided -ne $expected -or -not (Test-Path -LiteralPath (Join-Path $target 'WINDOWS_DESKTOP_GUIDE.html')) -or
+                  -not (Test-Path -LiteralPath (Join-Path $target 'GuardianVaultEngine.exe'))) {
                   throw 'El instalador omitió el registro local de avisos o la guía de escritorio.'
               }
           } finally {

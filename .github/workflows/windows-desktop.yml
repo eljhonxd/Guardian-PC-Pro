@@ -2,7 +2,7 @@ name: Validar el escritorio de Guardian PC Pro 0.6.0
 
 on:
   push:
-    branches: [guardian-0.6-validacion-final, guardian-0.6-auditoria-nube, guardian-optimizer, guardian-optimizer-fase-2]
+    branches: [guardian-0.6-validacion-final, guardian-0.6-auditoria-nube, guardian-optimizer, guardian-optimizer-fase-2, guardian-vault]
     paths:
       - .github/workflows/windows-desktop.yml
       - scripts/Prepare-DesktopValidation.ps1
@@ -11,6 +11,9 @@ on:
       - scripts/Invoke-DesktopAudit.ps1
       - scripts/Invoke-OptimizerDesktop.ps1
       - scripts/Invoke-OptimizerPhase2.ps1
+      - scripts/Invoke-VaultDesktop.ps1
+      - scripts/Build-VaultEngine.ps1
+      - tools/guardian-vault/**
       - scripts/Compare-OptimizerPerformance.ps1
       - scripts/Compare-DesktopEvidence.ps1
       - scripts/Plot-GuardianPerformance.ps1
@@ -38,6 +41,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: tools/guardian-vault/go.sum
       - name: Preparar el portable con la corrección de arranque
         shell: pwsh
         run: |
@@ -63,6 +70,10 @@ jobs:
           if ($env:GITHUB_REF_NAME -eq 'guardian-optimizer-fase-2') {
               $mode = if ('${{ matrix.perfil }}' -eq 'interaccion') { @('-StabilitySeconds', '20', '-Optimizer', '-OptimizerPhase2') }
               else { @('-StabilitySeconds', '1200', '-SkipInteractions', '-OptimizerBenchmark') }
+          }
+          elseif ($env:GITHUB_REF_NAME -eq 'guardian-vault') {
+              $mode = if ('${{ matrix.perfil }}' -eq 'interaccion') { @('-StabilitySeconds', '20', '-Optimizer', '-OptimizerPhase2', '-Vault') }
+              else { @('-StabilitySeconds', '300', '-SkipInteractions', '-VaultMeasure') }
           }
           elseif ($env:GITHUB_REF_NAME -eq 'guardian-optimizer') { $mode += '-Optimizer' }
           & powershell.exe -NoProfile -NonInteractive -Sta -File ./scripts/Test-DesktopCloud.ps1 -Portable "$env:RUNNER_TEMP/guardian-desktop-corrected" -OutputDirectory "$env:RUNNER_TEMP/guardian-desktop-evidence" @mode
@@ -92,6 +103,7 @@ jobs:
             docs/PRIVACY_CLOUD_AUDIT.md
             docs/REQUIREMENTS_1_0.md
             docs/SECURITY.md
+            docs/VAULT.md
           if-no-files-found: error
           compression-level: 2
 

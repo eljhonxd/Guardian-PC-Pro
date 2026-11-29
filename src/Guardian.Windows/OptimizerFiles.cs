@@ -73,6 +73,23 @@ public sealed class OptimizerFiles(string dataDirectory)
         return relocation.Candidate.Bytes;
     }
 
+    internal static FileStream OpenVaultSource(string path)
+    {
+        var handle = Open(path, 0x80000000, FileShare.Read, OpenReparsePoint | 0x08000000);
+        try
+        {
+            if (!GetFileInformationByHandle(handle, out var info) ||
+                !OptimizerCleanupPreview.IsSuitable(info.Attributes & ~FileAttributes.ReadOnly) || info.Links != 1)
+                throw new IOException("Windows informó un enlace, una redirección o un archivo no disponible localmente.");
+            return new FileStream(handle, FileAccess.Read);
+        }
+        catch
+        {
+            handle.Dispose();
+            throw;
+        }
+    }
+
     internal static CleanupCandidate ReadPreview(string path)
     {
         using var handle = Open(path, 0x80000000, FileShare.None, OpenReparsePoint);

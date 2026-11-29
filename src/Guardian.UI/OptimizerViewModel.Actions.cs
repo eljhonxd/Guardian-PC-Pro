@@ -95,6 +95,8 @@ public sealed partial class OptimizerViewModel
                 results.Add(await PerformAsync(NewRecord($"Cierre de {app.Name}", "Cierre normal confirmado por el usuario",
                     $"PID {app.Pid}; memoria privada {Bytes((ulong?)app.PrivateBytes)}"), async () =>
                 {
+                    if (VaultOperationActive?.Invoke() == true)
+                        return "El cierre se omitió durante la operación de Guardian Vault.";
                     bool protectedCheck = profileRequests.ContainsKey((app.Pid, app.Started)) || QuietPresentation;
                     if (protectedCheck && !OptimizerApplications.IsProfileCandidate(app, GamingTarget, ProductivityTarget))
                         return "Guardian conservó la aplicación porque coincide con una carga de trabajo protegida.";

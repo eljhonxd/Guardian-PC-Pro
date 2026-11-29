@@ -7,6 +7,8 @@
     [switch]$Optimizer,
     [switch]$OptimizerPhase2,
     [switch]$OptimizerBenchmark,
+    [switch]$Vault,
+    [switch]$VaultMeasure,
     [switch]$SkipInteractions
 )
 $ErrorActionPreference = 'Stop'
@@ -560,6 +562,11 @@ try {
                     Invoke-OptimizerPhase2
                 }
             }
+        }
+        if ($Vault -or $VaultMeasure) {
+            . (Join-Path $PSScriptRoot 'Invoke-VaultDesktop.ps1')
+            if ($Vault) { Invoke-VaultDesktop }
+            if ($VaultMeasure) { Run-Case 'Guardian Vault importa 128 MiB y se bloquea por inactividad' { Invoke-VaultMeasurement } }
         }
         if ($NotificationProbe) {
             . (Join-Path $PSScriptRoot 'Test-NativeNotification.ps1')

@@ -1,4 +1,5 @@
 using System.Security;
+using Guardian.Core;
 
 
 namespace Guardian.Windows;
@@ -73,7 +74,7 @@ public static class OptimizerCleanupPreview
 
             void Count(string path)
             {
-                if (!allowed(path)) return;
+                if (!allowed(path) || VaultPaths.IsProtected(path)) return;
                 try
                 {
                     var file = OptimizerFiles.ReadPreview(path);

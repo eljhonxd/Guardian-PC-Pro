@@ -1,0 +1,137 @@
+<UserControl x:Class="Guardian.UI.VaultView" x:Name="VaultControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             PreviewKeyDown="Touch" PreviewMouseDown="Touch" Unloaded="ViewUnloaded">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="{DynamicResource HeroBrush}" BorderBrush="{DynamicResource StrokeBrush}"
+                BorderThickness="1" CornerRadius="16" Padding="15,10" Margin="0,0,0,9">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Bloquear bóveda" Click="Lock" AutomationProperties.AutomationId="VaultLock"/>
+                <TextBlock Text="Guardian Vault" FontSize="25" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            </DockPanel>
+        </Border>
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Cancelar" IsEnabled="{Binding Busy}" Click="Cancel"/>
+                <TextBlock Text="{Binding Status}" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap"
+                           VerticalAlignment="Center" AutomationProperties.AutomationId="VaultStatus" AutomationProperties.LiveSetting="Polite"/>
+            </DockPanel>
+            <ProgressBar Value="{Binding Progress}" Maximum="100" Height="5" Margin="0,5,0,0" AutomationProperties.Name="Progreso de la operación"/>
+        </StackPanel>
+        <TabControl Style="{StaticResource DetailTabs}" SelectionChanged="TabChanged">
+            <TabItem Header="Mis bóvedas" Style="{StaticResource DetailTab}" AutomationProperties.AutomationId="VaultListTab">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="{Binding Heading}" Style="{StaticResource Title}" AutomationProperties.AutomationId="VaultHeading"/>
+                        <WrapPanel Margin="0,0,0,6">
+                            <Button Content="Actualizar bóvedas" Click="Refresh" AutomationProperties.AutomationId="VaultRefresh"/>
+                            <Button Content="Desbloquear" Click="Unlock" AutomationProperties.AutomationId="VaultUnlock"/>
+                            <Button Content="Exportar selección…" Click="Export" IsEnabled="{Binding Unlocked}" AutomationProperties.AutomationId="VaultExport"/>
+                        </WrapPanel>
+                        <DataGrid ItemsSource="{Binding Vaults}" SelectedItem="{Binding SelectedVault}" MaxHeight="112"
+                                  AutomationProperties.AutomationId="VaultLocations">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Identificador local" Binding="{Binding Code}" Width="2*" ElementStyle="{StaticResource ClippedTableText}"/>
+                                <DataGridTextColumn Header="Bytes cifrados" Binding="{Binding Bytes, StringFormat=N0, TargetNullValue=—}" Width="*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Text="Archivos de la bóveda desbloqueada" FontWeight="SemiBold" Margin="0,9,0,5"/>
+                        <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding Unlocked}"
+                                 AutomationProperties.Name="Buscar archivos de la bóveda" Margin="0,0,0,6"/>
+                        <DataGrid ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}" MaxHeight="220"
+                                  AutomationProperties.AutomationId="VaultFiles">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Nombre relativo" Binding="{Binding Name}" Width="3*" ElementStyle="{StaticResource ClippedTableText}"/>
+                                <DataGridCheckBoxColumn Header="Carpeta" Binding="{Binding Directory, Mode=OneWay}" Width="84"/>
+                                <DataGridTextColumn Header="Bytes" Binding="{Binding Bytes, StringFormat=N0}" Width="*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Text="Las copias exportadas quedan descifradas y se guardan en una carpeta nueva." Style="{StaticResource Muted}" Margin="0,8,0,0"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Crear bóveda" Style="{StaticResource DetailTab}" AutomationProperties.AutomationId="VaultCreateTab">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel MaxWidth="510" HorizontalAlignment="Left">
+                        <TextBlock Text="Crear una bóveda cifrada" Style="{StaticResource Title}"/>
+                        <TextBlock Text="Utiliza una frase larga y exclusiva. Guarda la clave de recuperación por separado, si la activas." Style="{StaticResource Muted}"/>
+                        <TextBlock Text="Nombre para mostrar" Margin="0,4"/>
+                        <TextBox x:Name="VaultName" MaxLength="80" AutomationProperties.AutomationId="VaultName" AutomationProperties.Name="Nombre de bóveda"/>
+                        <TextBlock Text="Contraseña" Margin="0,9,0,4"/>
+                        <PasswordBox x:Name="NewPassword" MaxLength="256" Padding="7" PasswordChanged="StrengthChanged"
+                                     AutomationProperties.AutomationId="VaultNewPassword" AutomationProperties.Name="Contraseña nueva"/>
+                        <TextBlock x:Name="Strength" Text="Usa al menos 12 caracteres." Style="{StaticResource Muted}" Margin="0,4"/>
+                        <TextBlock Text="Repetir contraseña" Margin="0,4"/>
+                        <PasswordBox x:Name="RepeatPassword" MaxLength="256" Padding="7"
+                                     AutomationProperties.AutomationId="VaultRepeatPassword" AutomationProperties.Name="Repetir contraseña nueva"/>
+                        <CheckBox x:Name="RecoveryOption" Content="Generar una clave de recuperación" Foreground="{DynamicResource TextBrush}" Margin="0,10"/>
+                        <Button Content="Crear bóveda cifrada" HorizontalAlignment="Left" Click="Create" AutomationProperties.AutomationId="VaultCreate"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Importar archivos" Style="{StaticResource DetailTab}" AutomationProperties.AutomationId="VaultImportTab">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="Importar copias" Style="{StaticResource Title}"/>
+                        <TextBlock Text="Selecciona únicamente archivos y carpetas propios. Guardian verifica cada copia mediante SHA-256 y conserva el original."
+                                   Style="{StaticResource Muted}"/>
+                        <Border AllowDrop="True" Drop="DropFiles" DragOver="DragFiles" Background="{DynamicResource SurfaceBrush}"
+                                BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" CornerRadius="12" Padding="18">
+                            <TextBlock Text="Arrastra aquí archivos o carpetas propias" TextWrapping="Wrap" HorizontalAlignment="Center"/>
+                        </Border>
+                        <WrapPanel Margin="0,10,0,7">
+                            <Button Content="Elegir archivos…" Click="PickFiles" IsEnabled="{Binding Unlocked}" AutomationProperties.AutomationId="VaultPickFiles"/>
+                            <Button Content="Elegir carpeta…" Click="PickFolder" IsEnabled="{Binding Unlocked}"/>
+                            <Button Content="Importar copias cifradas" Click="Import" IsEnabled="{Binding Unlocked}" AutomationProperties.AutomationId="VaultImport"/>
+                        </WrapPanel>
+                        <TextBlock Text="Ruta completa de un archivo o carpeta propia" Margin="0,5"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Seleccionar ruta" Click="SelectPath" IsEnabled="{Binding Unlocked}"/>
+                            <TextBox Text="{Binding FolderPath, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.AutomationId="VaultImportPath"
+                                     AutomationProperties.Name="Ruta completa para importar"/>
+                        </DockPanel>
+                        <TextBlock Text="{Binding Selection}" TextWrapping="Wrap" Margin="0,9,0,0"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Copias de seguridad" Style="{StaticResource DetailTab}" AutomationProperties.AutomationId="VaultBackupTab">
+                <StackPanel>
+                    <TextBlock Text="Respaldos locales" Style="{StaticResource Title}"/>
+                    <TextBlock Text="Guarda una copia cifrada de la bóveda desbloqueada. Para recuperar desde un respaldo, selecciona su carpeta completa y utiliza la contraseña o clave que tenía cuando se creó."
+                               Style="{StaticResource Muted}"/>
+                    <WrapPanel>
+                        <Button Content="Crear respaldo cifrado…" Click="Backup" IsEnabled="{Binding Unlocked}" AutomationProperties.AutomationId="VaultBackup"/>
+                        <Button Content="Restaurar respaldo…" Click="Restore" AutomationProperties.AutomationId="VaultRestore"/>
+                    </WrapPanel>
+                </StackPanel>
+            </TabItem>
+            <TabItem Header="Recuperación" Style="{StaticResource DetailTab}" AutomationProperties.AutomationId="VaultRecoveryTab">
+                <StackPanel>
+                    <TextBlock Text="Recuperar acceso" Style="{StaticResource Title}"/>
+                    <TextBlock Text="Selecciona una bóveda en Mis bóvedas. Si activaste la recuperación al crearla, puedes utilizar la clave guardada para abrirla y asignar una contraseña nueva."
+                               Style="{StaticResource Muted}"/>
+                    <TextBlock Text="Si pierdes la contraseña y la clave de recuperación, el acceso a la bóveda puede perderse definitivamente."
+                               TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,4,0,10"/>
+                    <Button Content="Desbloquear con clave de recuperación…" HorizontalAlignment="Left" Click="Recover" AutomationProperties.AutomationId="VaultRecover"/>
+                </StackPanel>
+            </TabItem>
+            <TabItem Header="Configuración" Style="{StaticResource DetailTab}" AutomationProperties.AutomationId="VaultSettingsTab">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="Bloqueo y contraseña" Style="{StaticResource Title}"/>
+                        <Button Content="Cambiar contraseña…" HorizontalAlignment="Left" Click="ChangePassword" IsEnabled="{Binding Unlocked}"/>
+                        <TextBlock Text="Minutos de inactividad en Vault" Style="{StaticResource Muted}" Margin="0,10,0,2"/>
+                        <Slider Minimum="1" Maximum="30" TickFrequency="1" IsSnapToTickEnabled="True" Width="224" HorizontalAlignment="Left"
+                                Value="{Binding IdleMinutes}" AutomationProperties.AutomationId="VaultTimeout"/>
+                        <TextBlock Text="{Binding IdleMinutes, StringFormat={}{0} min}" Margin="0,4"/>
+                        <CheckBox Content="Bloquear al salir de Vault o minimizar" IsChecked="{Binding LockOnLeave}" Foreground="{DynamicResource TextBrush}" Margin="0,6"/>
+                        <TextBlock Text="Los ajustes se aplican a esta sesión. El módulo se bloquea al bloquear o cerrar la sesión de Windows."
+                                   Style="{StaticResource Muted}" Margin="0,8,0,0"/>
+                        <TextBlock Text="Una sesión de Windows comprometida puede acceder a los datos mientras se usan. Las copias originales y las exportaciones mantienen su propia protección."
+                                   Style="{StaticResource Muted}"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</UserControl>

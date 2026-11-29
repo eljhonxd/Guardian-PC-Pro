@@ -65,6 +65,7 @@ public partial class App : Application
             .AddSingleton<SelfPerformance>()
             .AddSingleton<BackgroundInventory>()
             .AddSingleton(new OptimizerViewModel(data))
+            .AddSingleton(new VaultViewModel(new VaultStore(Path.Combine(data, "Vaults"))))
             .AddSingleton<MainViewModel>()
             .AddSingleton<MainWindow>()
             .BuildServiceProvider();
@@ -78,6 +79,12 @@ public partial class App : Application
             _ = Dispatcher.InvokeAsync(() => window.OpenNotification(target), cancellationToken: activationToken,
                 priority: System.Windows.Threading.DispatcherPriority.Normal);
         }, activationToken);
+    }
+
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        (MainWindow as MainWindow)?.LockVaultForSession();
+        base.OnSessionEnding(e);
     }
 
     protected override void OnExit(ExitEventArgs e)
