@@ -204,64 +204,6 @@ function Choose-Folder([string]$Path, [string]$Button = 'Seleccionar carpeta') {
     }
 }
 
-function Select-BenchmarkFolder([string]$Path) {
-    $title = 'Selecciona una carpeta propia para analizar'
-    Focus-Window $script:mainHandle
-    Press-UiButton $script:main 'Elegir carpeta y analizar'
-    $handle = Wait-Until {
-        $owned = [GuardianDesktopNative]::OwnedFolderDialog($script:appProcess.Id, $script:mainHandle, $title)
-        if ($owned -ne [IntPtr]::Zero) { $owned }
-    } 'Guardian no mostró el selector de carpetas esperado.'
-    try {
-        $dialog = $elementType::FromHandle($handle)
-        $field = Find-Control $dialog '' $controlType::Edit '1001' -Visible
-        if (-not $field) {
-            $container = Find-Control $dialog '' $null '1148' -Visible
-            if ($container) { $field = Find-Control $container '' $controlType::Edit -Visible }
-        }
-        if ($field) {
-            $pattern = $field.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
-            $pattern.SetValue($Path)
-            if ($pattern.Current.Value -ne $Path) { throw 'El selector no reflejó la ruta de prueba.' }
-        }
-        else {
-            # Some Folder Picker variants expose only a read-only folder name until the address bar is activated.
-            Focus-Window $handle
-            [Windows.Forms.SendKeys]::SendWait('^l')
-            $address = Wait-Until {
-                $focused = $elementType::FocusedElement
-                if (-not $focused -or $focused.Current.ProcessId -ne $script:appProcess.Id) { return }
-                if ($focused.Current.ControlType -eq $controlType::Edit) { $focused; return }
-                Find-Control $focused '' $controlType::Edit -Visible
-            } 'La barra de direcciones no se hizo editable.'
-            $pattern = $address.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
-            $pattern.SetValue($Path)
-            if ($pattern.Current.Value -ne $Path) { throw 'La barra de direcciones no reflejó la ruta de prueba.' }
-            $address.SetFocus()
-            [Windows.Forms.SendKeys]::SendWait('{ENTER}')
-            $folderName = Split-Path -Leaf $Path
-            [void](Wait-Until {
-                if ([GuardianDesktopNative]::OwnedFolderDialog($script:appProcess.Id, $script:mainHandle, $title) -eq [IntPtr]::Zero) { return $true }
-                $contents = $dialog.FindAll($scope::Descendants, [Windows.Automation.Condition]::TrueCondition)
-                foreach ($item in $contents) {
-                    if ($item.Current.Name -and $item.Current.Name.IndexOf($folderName, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true }
-                }
-            } 'El selector no mostró la carpeta autorizada después de navegar.')
-        }
-        if ([GuardianDesktopNative]::OwnedFolderDialog($script:appProcess.Id, $script:mainHandle, $title) -eq $handle) {
-            [GuardianDesktopNative]::PressOwnedFolderButton($handle, $script:mainHandle, $script:appProcess.Id, $title, 1)
-        }
-        [void](Wait-Until {
-            [GuardianDesktopNative]::OwnedFolderDialog($script:appProcess.Id, $script:mainHandle, $title) -eq [IntPtr]::Zero
-        } 'Windows no confirmó el selector después de recibir la ruta de prueba.')
-    }
-    finally {
-        if ([GuardianDesktopNative]::OwnedFolderDialog($script:appProcess.Id, $script:mainHandle, $title) -eq $handle) {
-            [GuardianDesktopNative]::Close($handle)
-        }
-    }
-}
-
 function Select-GridRow($Cell) {
     $walker = [Windows.Automation.TreeWalker]::RawViewWalker
     $row = $Cell
@@ -315,12 +257,14 @@ function Observe-Stability([int]$Duration) {
                 $nextScan = $seconds
             }
             if ($phase -eq 'analisis-repetidos' -and $seconds -ge $nextScan -and $seconds + 20 -lt $Duration) {
-                Select-BenchmarkFolder $script:benchmarkFolder
-                $field = Wait-Until {
+                $oldStatus = (Find-Control $script:main '' $controlType::Text 'OptimizerStatus' -Visible).Current.Name
+                Set-Filter $script:main 'Ruta local de la carpeta' $script:benchmarkFolder
+                Press-UiButton $script:main 'Analizar ruta'
+                [void](Wait-Until {
                     $control = Find-Control $script:main '' $controlType::Text 'OptimizerStatus' -Visible
-                    if ($control -and $control.Current.Name -like 'Examinadas 64 entradas.*' -and
-                        (Find-Cell $script:main 'GuardianOptimizer-Benchmark')) { $control }
-                } 'No terminó el análisis sintético de 64 archivos.' 35
+                    $control -and $control.Current.Name -ne $oldStatus -and
+                        $control.Current.Name -like 'Examinadas 64 entradas.*'
+                } 'No terminó un nuevo análisis sintético de 64 archivos.' 35)
                 $scans++
                 if ($scans -eq 1) { [void](Save-Png $script:main 'rendimiento-optimizer-analisis') }
                 $nextScan = $seconds + 55

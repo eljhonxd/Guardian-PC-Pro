@@ -10,6 +10,10 @@ $baseRows = Import-Csv -LiteralPath (Find-UniqueFile $Base 'consumo-por-escenari
 $candidateRows = Import-Csv -LiteralPath (Find-UniqueFile $Candidate 'consumo-por-escenario.csv')
 $baseVersion = Get-Content (Find-UniqueFile $Base 'paquete-corregido.json') -Raw | ConvertFrom-Json
 $candidateVersion = Get-Content (Find-UniqueFile $Candidate 'paquete-corregido.json') -Raw | ConvertFrom-Json
+if ($baseVersion.commitAplicacion -ne '12f1f4972611c761e87aaedead3ed6ee4d3ae4f7' -or
+    $candidateVersion.commitAplicacion -ne $env:GITHUB_SHA) {
+    throw 'Los paquetes no corresponden con la base y el candidato esperados.'
+}
 $scenarios = 'optimizer-abierto', 'optimizer-cerrado', 'minimizada', 'analisis-repetidos'
 $metricCaption = [ordered]@{
     ramMediaMiB='RAM media · MiB'; ramPicoMiB='Pico de RAM · MiB'
@@ -57,6 +61,6 @@ h2{margin-top:0}meter{width:67%;height:1rem;margin:.15rem 0;color:#234989;vertic
 </style>
 <h1>Guardian Optimizer · Comparación de rendimiento</h1>
 <p>Base $($baseVersion.commitAplicacion). Fase 2 $($candidateVersion.commitAplicacion).</p>
-<p>Dos sesiones de 20 minutos ejecutadas con el mismo guion en máquinas virtuales independientes. La variabilidad del entorno y una sola serie por versión impiden atribuir las diferencias al cambio de código por sí solas. Los CSV y las curvas temporales están en este paquete.</p>
+<p>Dos sesiones de 20 minutos en máquinas virtuales independientes. Los archivos sintéticos y las cuatro fases son equivalentes. La base inició el análisis con el selector nativo y la fase 2 usó el campo de ruta. La variabilidad del entorno y una sola serie por versión impiden atribuir diferencias al código. Los CSV y las curvas temporales están en este paquete.</p>
 <main>$($panels -join [Environment]::NewLine)</main></html>
 "@ | Set-Content -Encoding utf8 (Join-Path $Output 'comparacion.html')

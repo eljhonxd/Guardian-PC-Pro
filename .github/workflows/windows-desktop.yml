@@ -26,13 +26,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        perfil: ${{ fromJSON(github.ref_name == 'guardian-optimizer-fase-2' && '["interaccion","estabilidad","base"]' || '["interaccion","estabilidad"]') }}
+        perfil: [interaccion, estabilidad]
     runs-on: windows-2025
     timeout-minutes: 42
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - name: Descargar y comprobar el ZIP original
         env:
           ARTIFACT_READ_TOKEN: ${{ github.token }}
@@ -43,25 +41,15 @@ jobs:
       - name: Preparar el portable con la corrección de arranque
         shell: pwsh
         run: |
-          $source = (Get-Location).Path
-          $commit = $env:GITHUB_SHA
-          if ('${{ matrix.perfil }}' -eq 'base') {
-              $source = "$env:RUNNER_TEMP/guardian-base-optimizer"
-              $commit = '12f1f4972611c761e87aaedead3ed6ee4d3ae4f7'
-              git worktree add --detach "$source" "$commit"
-              if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          }
-          Push-Location "$source"
-          try { ./scripts/Publish-Windows.ps1 }
-          finally { Pop-Location }
-          $zip = "$source/artifacts/GuardianPCPro-Portable-x64.zip"
+          ./scripts/Publish-Windows.ps1
+          $zip = 'artifacts/GuardianPCPro-Portable-x64.zip'
           $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ((Get-Content -LiteralPath "$source/artifacts/SHA256SUMS.txt") -ne "$hash  GuardianPCPro-Portable-x64.zip") {
+          if ((Get-Content -LiteralPath 'artifacts/SHA256SUMS.txt') -ne "$hash  GuardianPCPro-Portable-x64.zip") {
               throw 'No coincide el SHA-256 del portable corregido.'
           }
           Expand-Archive -LiteralPath $zip -DestinationPath "$env:RUNNER_TEMP/guardian-desktop-corrected"
           [ordered]@{
-              commitAplicacion = $commit
+              commitAplicacion = $env:GITHUB_SHA
               sha256Portable = $hash
               origen = 'Publicación autocontenida del commit probado en Windows'
           } | ConvertTo-Json | Set-Content -Encoding UTF8 "$env:RUNNER_TEMP/guardian-desktop-evidence/paquete-corregido.json"
@@ -117,6 +105,8 @@ jobs:
         with:
           name: GuardianPCPro-0.6.0-base
           path: evidence/base
+          github-token: ${{ github.token }}
+          run-id: 46224181048
       - uses: actions/download-artifact@v4
         with:
           name: GuardianPCPro-0.6.0-estabilidad

@@ -61,6 +61,7 @@ public sealed partial class OptimizerViewModel(string dataPath) : ObservableObje
     [ObservableProperty] private IReadOnlyList<double?> diskTrend = [];
     [ObservableProperty] private bool verifyDuplicates;
     [ObservableProperty] private string storageRoot = "";
+    [ObservableProperty] private string storageInput = "";
     [ObservableProperty] private string storageFilter = "";
     [ObservableProperty] private IReadOnlyList<StorageItem> largeFiles = [];
     [ObservableProperty] private IReadOnlyList<StorageGroup> folderRows = [];
@@ -298,6 +299,18 @@ public sealed partial class OptimizerViewModel(string dataPath) : ObservableObje
         await ScanFolderAsync(dialog.FolderName);
     }
 
+    [RelayCommand]
+    private Task ScanEnteredFolderAsync()
+    {
+        string path = StorageInput.Trim().Trim('"');
+        if (path.Length == 0 || !Path.IsPathFullyQualified(path))
+        {
+            Status = "Escribe la ruta local y completa de una carpeta propia.";
+            return Task.CompletedTask;
+        }
+        return ScanFolderAsync(path);
+    }
+
     private Task ScanFolderAsync(string path) => RunAsync(async token =>
     {
         string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
@@ -308,10 +321,12 @@ public sealed partial class OptimizerViewModel(string dataPath) : ObservableObje
         scan = await Task.Run(() => StorageExplorer.ScanAsync(root, verify, OptimizerFiles.HashAsync, token,
             openDirectory: OptimizerFiles.OpenDirectory), token);
         StorageRoot = root;
+        StorageInput = root;
         FolderRows = scan.Folders;
         CategoryRows = scan.Categories;
         FilterStorage();
         Status = $"Examinadas {scan.Examined:N0} entradas. Omitidas {scan.Skipped:N0}." +
+            $" Actualizado a las {DateTime.Now:T}." +
             (scan.Limited ? " Se alcanzó un límite de exploración o cálculo." : "");
     });
 

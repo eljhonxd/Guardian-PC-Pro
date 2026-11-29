@@ -72,37 +72,6 @@ public static class GuardianDesktopNative
         return active != owner && process == expectedPid ? active : IntPtr.Zero;
     }
 
-    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr window, uint command);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
-
-    public static IntPtr OwnedFolderDialog(int expectedPid, IntPtr owner, string title)
-    {
-        IntPtr result = IntPtr.Zero;
-        var name = new StringBuilder(128);
-        var caption = new StringBuilder(512);
-        EnumWindows(delegate(IntPtr window, IntPtr state)
-        {
-            if (GetWindow(window, 4) != owner || !IsWindowVisible(window)) return true; // GW_OWNER
-            uint pid;
-            GetWindowThreadProcessId(window, out pid);
-            if (pid != expectedPid || GetClassName(window, name, name.Capacity) == 0 || name.ToString() != "#32770" ||
-                GetWindowText(window, caption, caption.Capacity) == 0 || caption.ToString() != title) return true;
-            result = window;
-            return false;
-        }, IntPtr.Zero);
-        return result;
-    }
-
-    public static void PressOwnedFolderButton(IntPtr dialog, IntPtr owner, int expectedPid, string title, int id)
-    {
-        if (dialog == IntPtr.Zero || OwnedFolderDialog(expectedPid, owner, title) != dialog)
-            throw new InvalidOperationException("No se encontró el selector propio de Guardian.");
-        IntPtr button = GetDlgItem(dialog, id);
-        if (button == IntPtr.Zero || !PostMessage(button, 0x00F5, IntPtr.Zero, IntPtr.Zero))
-            throw new InvalidOperationException("El botón del selector no recibió la respuesta.");
-    }
-
     [DllImport("user32.dll")] private static extern IntPtr GetDlgItem(IntPtr dialog, int id);
 
     public static void AcceptDialog(IntPtr dialog, int expectedPid)
