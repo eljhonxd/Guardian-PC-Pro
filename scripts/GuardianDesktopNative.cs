@@ -3,6 +3,8 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 public static class GuardianDesktopNative
@@ -206,6 +208,38 @@ public static class GuardianDesktopNative
             System.Threading.Thread.Sleep(150);
         }
         finally { SendInput(1, up, Marshal.SizeOf(typeof(Input))); }
+    }
+
+    public static IntPtr ShowFileDropFixture(string path)
+    {
+        var ready = new TaskCompletionSource<IntPtr>();
+        var thread = new Thread(delegate()
+        {
+            try
+            {
+                using (var form = new Form { Text = "Origen OLE sintético", StartPosition = FormStartPosition.Manual,
+                    Location = new Point(10, 70), Size = new Size(325, 210) })
+                using (var button = new Button { Text = "Arrastrar archivo sintético", Dock = DockStyle.Fill })
+                {
+                    button.MouseDown += delegate(object sender, MouseEventArgs mouse)
+                    {
+                        if (mouse.Button != MouseButtons.Left) return;
+                        var data = new DataObject(DataFormats.FileDrop, new[] { path });
+                        var effect = button.DoDragDrop(data, DragDropEffects.Copy);
+                        form.Text = "Origen OLE sintético: " + effect;
+                    };
+                    form.Controls.Add(button);
+                    form.Shown += delegate { ready.TrySetResult(form.Handle); };
+                    Application.Run(form);
+                }
+            }
+            catch (Exception error) { ready.TrySetException(error); }
+        });
+        thread.IsBackground = true;
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        if (!ready.Task.Wait(8000)) throw new InvalidOperationException("No se abrió el origen de arrastre OLE.");
+        return ready.Task.GetAwaiter().GetResult();
     }
 
     [StructLayout(LayoutKind.Sequential)]

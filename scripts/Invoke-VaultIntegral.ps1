@@ -252,3 +252,43 @@ function Invoke-VaultInterruptedExportFixture {
         ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $OutputDirectory 'vault-exportacion-interrumpida.json')
     'Se interrumpió la exportación antes de publicarse. Guardian volvió a abrir y mostró la ubicación de revisión.'
 }
+
+function Invoke-VaultOleDrag {
+    $name = 'guardian-vault-arrastre-ole.txt'
+    $file = Join-Path $env:RUNNER_TEMP $name
+    Set-Content -LiteralPath $file -Value 'Archivo inofensivo para probar el destino OLE.'
+    $expected = (Get-FileHash -LiteralPath $file).Hash
+    $source = [IntPtr]::Zero
+    try {
+        Reopen-VaultFixture
+        Open-OptimizerTab 'VaultImportTab'
+        $target = Wait-Until { Find-Control $script:main '' $controlType::Text 'VaultDropLabel' -Visible } 'No aparece la zona de arrastre.'
+        $bounds = $target.Current.BoundingRectangle
+        $source = [GuardianDesktopNative]::ShowFileDropFixture($file)
+        Focus-Window $source
+        $window = $elementType::FromHandle($source)
+        $button = Assert-Visible $window 'Arrastrar archivo sintético' $controlType::Button
+        $point = New-Object Windows.Point
+        if (-not $button.TryGetClickablePoint([ref]$point)) { throw 'El origen OLE no expuso un punto de arrastre.' }
+        [GuardianDesktopNative]::DragFile($source, [int]$point.X, [int]$point.Y,
+            $script:mainHandle, [int]($bounds.Left + $bounds.Width / 2), [int]($bounds.Top + $bounds.Height / 2))
+        [void](Wait-Until { $window.Current.Name -like '*: Copy' } 'El destino no aceptó la copia OLE.')
+        [void](Wait-Until { Find-Cell $script:main $name } 'Guardian no mostró el archivo recibido por OLE.')
+        [GuardianDesktopNative]::Close($source)
+        $source = [IntPtr]::Zero
+        Invoke-OptimizerButton 'VaultImport'
+        Wait-VaultStatus 'Copias cifradas verificadas.'
+        Open-OptimizerTab 'VaultListTab'
+        [void](Wait-Until { Find-Cell $script:main $name } 'El archivo recibido no apareció en el catálogo.')
+        if ((Get-FileHash -LiteralPath $file).Hash -ne $expected) { throw 'Cambió el archivo original.' }
+        [void](Save-Png $script:main 'vault-16-arrastre-ole')
+        'Un origen WinForms entregó un archivo por OLE a la ventana WPF. Guardian cifró la copia y conservó el SHA-256 original.'
+    }
+    finally {
+        if ($source -ne [IntPtr]::Zero) { [GuardianDesktopNative]::Close($source) }
+        if ($script:appProcess -and -not $script:appProcess.HasExited) {
+            [GuardianDesktopNative]::Close($script:mainHandle)
+            [void]$script:appProcess.WaitForExit(12000)
+        }
+    }
+}
