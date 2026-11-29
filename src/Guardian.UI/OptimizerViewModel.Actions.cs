@@ -95,7 +95,7 @@ public sealed partial class OptimizerViewModel
                 results.Add(await PerformAsync(NewRecord($"Cierre de {app.Name}", "Cierre normal confirmado por el usuario",
                     $"PID {app.Pid}; memoria privada {Bytes((ulong?)app.PrivateBytes)}"), async () =>
                 {
-                    bool protectedCheck = profileRequests.Contains((app.Pid, app.Started)) || QuietPresentation;
+                    bool protectedCheck = profileRequests.ContainsKey((app.Pid, app.Started)) || QuietPresentation;
                     if (protectedCheck && !OptimizerApplications.IsProfileCandidate(app, GamingTarget, ProductivityTarget))
                         return "Guardian conservó la aplicación porque coincide con una carga de trabajo protegida.";
                     if (!await Task.Run(() => OptimizerApplications.RequestClose(app, protectedCheck)))

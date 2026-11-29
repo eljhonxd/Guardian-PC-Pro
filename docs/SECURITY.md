@@ -43,3 +43,7 @@ Las nuevas preferencias sensibles usan DPAPI por usuario en el binario de Window
 ## Guardian Optimizer
 
 El módulo no pide elevación. Limita las acciones a la ventana elegible de la sesión actual, los temporales identificados del directorio propio y valores concretos de inicio del usuario. Verifica la identidad de archivos mediante manejadores y conserva la versión actual si la restauración encuentra un nombre en uso. El historial local protegido registra preparaciones y resultados. Las llamadas a Windows y el alcance de los sensores están en la [guía de Optimizer](OPTIMIZER.md).
+
+### Límites de limpieza y cierre en la fase 2
+
+Las categorías de limpieza administradas por Windows ofrecen una vista previa local de metadatos. El botón de revisión se limita a abrir un URI fijo de Configuración tras confirmar. La selección y cualquier borrado de esas categorías tienen lugar en Windows. Se mantienen la comprobación de identidad, el confinamiento al directorio propio y el historial protegido para los temporales de Guardian. Los perfiles guardan sus listas únicamente en memoria y solicitan un cierre normal a la ventana de la sesión actual. La carga de trabajo elegida queda fuera del plan. NVML solo se consulta cuando el controlador del fabricante expone la biblioteca en System32 y se emplean funciones de lectura. [Detalle de cobertura](OPTIMIZER.md)

@@ -63,15 +63,26 @@ function Invoke-OptimizerPhase2 {
                 if ($item -and $item.Current.Name -match 'Phase2OptionalFixture') { $item }
             } 'La lista no contiene la aplicación sintética.')
             [void](Save-Png $script:main 'optimizer-fase2-gaming')
+            Open-OptimizerTab 'OptimizerProductivity'
+            Invoke-OptimizerButton 'OptimizerActivateAi'
+            Scroll-Optimizer $true
+            $ai = Optimizer-Element 'OptimizerAiList' $controlType::Text
+            if ($ai.Current.Name -ne 'Sin aplicaciones en la lista.') { throw 'La lista Gaming apareció en el perfil IA.' }
+            Invoke-OptimizerButton 'OptimizerAiAdd'
+            Assert-OptimizerStatus 'Añadida a la lista de IA'
+            [void](Save-Png $script:main 'optimizer-fase2-ia')
+            Open-OptimizerTab 'OptimizerGaming'
+            Invoke-OptimizerButton 'OptimizerActivateGaming'
+            Scroll-Optimizer $true
             $ready = [Diagnostics.Stopwatch]::StartNew()
             do {
                 Invoke-OptimizerButton 'OptimizerGamingPlan'
                 Start-Sleep -Milliseconds 400
                 $item = Find-Control $script:main '' $controlType::Text 'OptimizerStatus'
-                if ($item -and $item.Current.Name.StartsWith('1 cierres preparados')) { break }
+                if ($item -and $item.Current.Name.StartsWith('1 cierre preparado')) { break }
                 Start-Sleep -Seconds 3
             } while ($ready.Elapsed.TotalSeconds -lt 45)
-            Assert-OptimizerStatus '1 cierres preparados' 2
+            Assert-OptimizerStatus '1 cierre preparado' 2
             Invoke-OptimizerButton 'OptimizerAnalyze'
             Send-AuditConfirmation 'Confirmar optimización' 7
             if ($demo.HasExited) { throw 'La aplicación se cerró tras rechazar el plan.' }

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -9,7 +10,7 @@ public sealed partial class OptimizerViewModel
 {
     private readonly HashSet<string> gamingCloseList = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> aiCloseList = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<(int Pid, DateTime? Started)> profileRequests = [];
+    private readonly Dictionary<(int Pid, DateTime? Started), string> profileRequests = [];
 
     [ObservableProperty] private string gamingCloseSummary = "Sin aplicaciones en la lista.";
     [ObservableProperty] private string aiCloseSummary = "Sin aplicaciones en la lista.";
@@ -45,28 +46,40 @@ public sealed partial class OptimizerViewModel
     {
         if (Busy) return;
         ProfileList(profile).Clear();
+        closePlan.RemoveAll(app =>
+        {
+            var key = (app.Pid, app.Started);
+            return profileRequests.TryGetValue(key, out string? owner) && owner == profile && profileRequests.Remove(key);
+        });
         UpdateProfileLists();
-        Status = $"Lista de {profile} vaciada. Revisa por separado las acciones que ya estaban preparadas.";
+        UpdatePlan();
+        Status = $"Lista de {profile} vaciada. Se retiraron sus cierres preparados.";
     }
 
     [RelayCommand]
     private void PlanProfileApps(string profile)
     {
         if (Busy) return;
+        if (lastProcessRead == 0 || Stopwatch.GetElapsedTime(lastProcessRead).TotalSeconds > 35)
+        {
+            StartSample();
+            Status = "Actualizando las aplicaciones. Vuelve a preparar los cierres después de la siguiente muestra.";
+            return;
+        }
         var list = ProfileList(profile);
         int added = 0;
         foreach (var app in allProcesses.Where(p => p.Path is { } path && list.Contains(path)))
         {
             if (closePlan.Count >= 8) break;
             if (!OptimizerApplications.IsProfileCandidate(app, GamingTarget, ProductivityTarget) ||
-                app.CpuPercent is null || app.CpuPercent > 5 ||
+                app.CpuPercent is null || app.CpuPercent > 5 || app.SustainedCpu > 5 ||
                 closePlan.Any(a => a.Pid == app.Pid && a.Started == app.Started)) continue;
             closePlan.Add(app);
-            profileRequests.Add((app.Pid, app.Started));
+            profileRequests.Add((app.Pid, app.Started), profile);
             added++;
         }
         UpdatePlan();
-        Status = $"{added:N0} cierres preparados. Revisa la selección y confirma antes de ejecutarla.";
+        Status = $"{added:N0} {(added == 1 ? "cierre preparado" : "cierres preparados")}. Revisa la selección y confirma antes de ejecutarla.";
     }
 
     private HashSet<string> ProfileList(string profile) => profile == "Gaming" ? gamingCloseList : aiCloseList;

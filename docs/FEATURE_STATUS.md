@@ -71,3 +71,5 @@ La 0.6.0 añade referencias TCP voluntarias, exclusiones de cambios masivos, inv
 ## Guardian Optimizer
 
 La rama `guardian-optimizer` integra monitorización local, analizador de almacenamiento, limpieza propia reversible, inventarios, perfiles y diagnóstico. La guía distingue los sensores y acciones disponibles de la aceptación pendiente en hardware físico. [Funciones y alcance](OPTIMIZER.md)
+
+La fase 2 añade estimaciones de limpieza para categorías de Windows, señales diferenciadas de lentitud, inventario de hardware y listas de preparación separadas para Gaming e IA. La cobertura del controlador y los ensayos de referencia se detallan en la [guía de Optimizer](OPTIMIZER.md).

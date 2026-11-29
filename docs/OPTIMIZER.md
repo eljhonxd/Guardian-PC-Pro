@@ -57,3 +57,40 @@ El perfil de 15 minutos de `ce8fdfd` duró 900,004 segundos. Guardian respondió
 | Visible, monitorización defensiva pausada | 58,32 / 95,52 | 85,00 / 89,90 | 0,021 % / 0,463 % |
 
 Los porcentajes de CPU se calculan sobre los cuatro procesadores lógicos del runner. Las mediciones corresponden al proceso completo de Guardian y al escenario ensayado. Los ensayos de equipo físico, sesiones más largas y escalas adicionales siguen pendientes. [CSV, gráfica y registro de errores](https://github.com/eljhonxd/Guardian-PC-Pro/actions/runs/46206252890/artifacts/15288133479)
+
+## Fase 2 · Limpieza, diagnóstico y perfiles
+
+En **Limpieza**, usa **Obtener vista previa**. Al seleccionar una categoría, Guardian indica los bytes visibles, la ubicación, el motivo y el riesgo. **Revisar selección en Windows…** solicita permiso para abrir las recomendaciones de almacenamiento. Windows presenta sus propios tamaños y exige que elijas y confirmes allí lo que quieres limpiar. Esa revisión nunca preselecciona Descargas ni otras categorías de tus archivos. Para los temporales propios de Guardian se conserva el flujo independiente de selección, confirmación, restauración y purga.
+
+| Categoría de consulta | Qué mide Guardian | Qué puede faltar |
+| --- | --- | --- |
+| Temporales antiguos del usuario | Archivos `.tmp` y `.temp` de más de 30 días en el primer nivel de la carpeta Temp del perfil local | Subcarpetas, archivos que Windows mantiene abiertos y otras extensiones |
+| Informes de errores archivados | Archivos `Report.wer` de más de 30 días en las carpetas archivadas de WER del usuario | Informes globales, volcados y adjuntos |
+| Caché de sombreadores DirectX | Entradas `.idx`, `.val` o `.bin` de más de siete días en el primer nivel de D3DSCache | Subcarpetas y otras cachés de aplicaciones o controladores |
+
+La estimación tiene un límite de 4 000 entradas por categoría. Omite enlaces, puntos de reanálisis, archivos en la nube, ocultos, de solo lectura o protegidos. La vista previa abre manejadores locales para consultar metadatos. La aplicación conserva el contenido de estos archivos. [Recomendaciones y opciones de Windows](https://learn.microsoft.com/windows/apps/develop/launch/launch-settings)
+
+### Interpretar la lentitud
+
+- **CPU y aplicaciones.** La CPU total se evalúa con tres muestras próximas. En Memoria, la CPU sostenida usa al menos cuatro observaciones que abarcan 20 segundos o más. Las métricas de cada proceso se agrupan por PID y hora de inicio. La ausencia de ventana y la actividad en segundo plano se describen como observaciones. Una tarea en segundo plano puede ser necesaria.
+- **RAM y paginación.** La presión requiere tanto poca RAM disponible como poco margen de compromiso. Las lecturas de paginación también pueden corresponder a archivos mapeados. El crecimiento de memoria privada tolera pequeñas liberaciones entre muestras. Las recomendaciones muestran procesos observados con crecimiento o carga y, bajo presión, destacan a los de mayor memoria privada.
+- **Almacenamiento.** Las instancias de disco físico de PDH distinguen una unidad ocupada de una con latencia alta. El estado SSD/NVMe y el nombre comercial se consultan aparte en Windows Storage. Los resultados de la VM usan discos virtuales.
+- **GPU y VRAM.** El diagnóstico distingue saturación persistente de un motor y uso ≥ 95 % de la capacidad dedicada del mismo adaptador, cuando el identificador de PDH coincide con DXGI. El total agregado de VRAM se muestra aparte. El diagnóstico emplea el margen observado como indicio.
+- **Temperaturas.** Usa **Consultar salud del hardware**. Las lecturas recientes de temperatura de almacenamiento provienen de Windows Storage. En equipos con el controlador NVIDIA DCH, la aplicación puede consultar temperatura, carga y reloj mediante NVML de System32. El umbral de revisión usa el valor reportado por el controlador cuando está disponible, o una referencia conservadora de 90 °C para NVIDIA y de 70 °C para almacenamiento. No se atribuyen las zonas ACPI a la CPU ni se deduce limitación térmica de la frecuencia. Las consultas CIM muestran identificación, núcleos y frecuencia declarada de CPU y capacidad, tipo y velocidad declarada de los módulos de memoria. [API NVML de NVIDIA](https://docs.nvidia.com/deploy/nvml-api/latest/nvml-api-reference.html)
+
+### Preparar una sesión de Gaming o IA
+
+1. Elige el juego o aplicación de trabajo en su perfil.
+2. En **Memoria RAM**, selecciona una aplicación prescindible con ventana. Regresa a **Modo Gaming** o **Modo IA** y pulsa **Añadir aplicación seleccionada**. Se conservan dos listas distintas durante la sesión de Guardian.
+3. Pulsa **Preparar cierres** para incorporar al plan solo instancias que coinciden, tienen una muestra reciente de actividad baja y son elegibles. Comprueba la lista y pulsa **Analizar y optimizar**. Lee los cambios y confirma después de guardar tu trabajo.
+4. Lee el informe antes y después. Incluye RAM disponible, memoria comprometida, CPU y lecturas de paginación.
+
+El cierre se solicita a la ventana de la instancia identificada. El juego y la aplicación elegidos, los ejecutables reconocidos de seguridad, antitrampas y cargas comunes de IA o compilación quedan fuera de la lista. La comprobación de actividad previa al cierre añade una muestra breve de CPU. Guardian carece de una fuente general para saber si un programa está procesando datos en GPU o espera una tarea, así que la selección y confirmación humanas siguen siendo necesarias. La aplicación conserva sus sensores defensivos y evita manipular servicios o protecciones.
+
+### Estabilidad y límites de la nube
+
+Al abandonar Optimizer o minimizar, se pausa su temporizador. Si no se reabre en ocho segundos, libera la consulta PDH cuando terminan las operaciones activas. Las tablas detalladas de procesadores y los gráficos se actualizan al mostrarse. Las consultas de hardware se ejecutan a petición. El analizador de archivos mantiene sus límites de alcance, cancelación y volumen de lectura.
+
+El flujo de la rama ejecuta el guion de escritorio previo y dos casos adicionales. También ejecuta dos sesiones de 20 minutos, con el commit base y la fase 2. Ambas recorren Optimizer abierto, otra sección visible, aplicación minimizada y análisis repetidos de archivos sintéticos. Las series se toman en máquinas virtuales distintas y la comparación muestra las diferencias observadas. La variación del runner impide atribuir las diferencias solo al código.
+
+La temperatura por núcleo del Intel Core i5-12400F, la compatibilidad con juegos y antitrampas, las cifras de FPS y la cobertura real de la RTX 5070 Ti, DDR5 y el Samsung 990 Pro necesitan pruebas en Windows 11 físico. Guardian emplea servicios y métricas documentados y deja la configuración de hardware en manos de Windows y del fabricante.

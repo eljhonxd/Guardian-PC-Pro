@@ -69,7 +69,7 @@ public static class OptimizerCleanupPreview
             }
             rows.Add(new(category, location, partial && found == 0 ? null : bytes, reason, risk,
                 partial ? "Vista parcial · no se pudieron revisar todas las entradas." :
-                $"{found:N0} candidatos visibles · revisión y limpieza en Windows."));
+                $"{found:N0} {(found == 1 ? "candidato visible" : "candidatos visibles")} · revisión y limpieza en Windows."));
 
             void Count(string path)
             {
