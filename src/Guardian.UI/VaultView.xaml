@@ -4,6 +4,10 @@
              PreviewKeyDown="Touch" PreviewMouseDown="Touch" Loaded="ViewLoaded" Unloaded="ViewUnloaded">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="VaultBusyVisibility"/>
+        <Style x:Key="VaultRecoveryText" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="4,2"/>
+        </Style>
     </UserControl.Resources>
     <DockPanel>
         <Border DockPanel.Dock="Top" Background="{DynamicResource HeroBrush}" BorderBrush="{DynamicResource StrokeBrush}"
@@ -129,10 +133,11 @@
                                    Style="{StaticResource Muted}"/>
                         <Button Content="Revisar ubicaciones" HorizontalAlignment="Left" Click="ReviewInterruptedExports"
                                 AutomationProperties.AutomationId="VaultInterruptedExports"/>
-                        <DataGrid ItemsSource="{Binding InterruptedExports}" MaxHeight="140" Margin="0,8,0,0">
+                        <DataGrid ItemsSource="{Binding InterruptedExports}" MaxHeight="160" Margin="0,8,0,0"
+                                  AutomationProperties.AutomationId="VaultInterruptedExportLocations">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Ubicación" Binding="{Binding Path}" Width="2*" ElementStyle="{StaticResource ClippedTableText}"/>
-                                <DataGridTextColumn Header="Estado" Binding="{Binding State}" Width="*" ElementStyle="{StaticResource ClippedTableText}"/>
+                                <DataGridTextColumn Header="Ubicación" Binding="{Binding Path}" Width="2*" ElementStyle="{StaticResource VaultRecoveryText}"/>
+                                <DataGridTextColumn Header="Estado" Binding="{Binding State}" Width="*" ElementStyle="{StaticResource VaultRecoveryText}"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </StackPanel>
