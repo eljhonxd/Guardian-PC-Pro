@@ -214,16 +214,43 @@ function Select-BenchmarkFolder([string]$Path) {
     } 'Guardian no mostró el selector de carpetas esperado.'
     try {
         $dialog = $elementType::FromHandle($handle)
-        $field = Wait-Until {
-            $edit = Find-Control $dialog '' $controlType::Edit '1001' -Visible
-            if ($edit) { $edit; return }
+        $field = Find-Control $dialog '' $controlType::Edit '1001' -Visible
+        if (-not $field) {
             $container = Find-Control $dialog '' $null '1148' -Visible
-            if ($container) { Find-Control $container '' $controlType::Edit -Visible }
-        } 'El selector no expuso el campo de nombre de carpeta.'
-        $pattern = $field.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
-        $pattern.SetValue($Path)
-        if ($pattern.Current.Value -ne $Path) { throw 'El selector no reflejó la ruta de prueba.' }
-        [GuardianDesktopNative]::PressOwnedFolderButton($handle, $script:mainHandle, $script:appProcess.Id, $title, 1)
+            if ($container) { $field = Find-Control $container '' $controlType::Edit -Visible }
+        }
+        if ($field) {
+            $pattern = $field.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+            $pattern.SetValue($Path)
+            if ($pattern.Current.Value -ne $Path) { throw 'El selector no reflejó la ruta de prueba.' }
+        }
+        else {
+            # Some Folder Picker variants expose only a read-only folder name until the address bar is activated.
+            Focus-Window $handle
+            [Windows.Forms.SendKeys]::SendWait('^l')
+            $address = Wait-Until {
+                $focused = $elementType::FocusedElement
+                if (-not $focused -or $focused.Current.ProcessId -ne $script:appProcess.Id) { return }
+                if ($focused.Current.ControlType -eq $controlType::Edit) { $focused; return }
+                Find-Control $focused '' $controlType::Edit -Visible
+            } 'La barra de direcciones no se hizo editable.'
+            $pattern = $address.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+            $pattern.SetValue($Path)
+            if ($pattern.Current.Value -ne $Path) { throw 'La barra de direcciones no reflejó la ruta de prueba.' }
+            $address.SetFocus()
+            [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+            $folderName = Split-Path -Leaf $Path
+            [void](Wait-Until {
+                if ([GuardianDesktopNative]::OwnedFolderDialog($script:appProcess.Id, $script:mainHandle, $title) -eq [IntPtr]::Zero) { return $true }
+                $contents = $dialog.FindAll($scope::Descendants, [Windows.Automation.Condition]::TrueCondition)
+                foreach ($item in $contents) {
+                    if ($item.Current.Name -and $item.Current.Name.IndexOf($folderName, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true }
+                }
+            } 'El selector no mostró la carpeta autorizada después de navegar.')
+        }
+        if ([GuardianDesktopNative]::OwnedFolderDialog($script:appProcess.Id, $script:mainHandle, $title) -eq $handle) {
+            [GuardianDesktopNative]::PressOwnedFolderButton($handle, $script:mainHandle, $script:appProcess.Id, $title, 1)
+        }
         [void](Wait-Until {
             [GuardianDesktopNative]::OwnedFolderDialog($script:appProcess.Id, $script:mainHandle, $title) -eq [IntPtr]::Zero
         } 'Windows no confirmó el selector después de recibir la ruta de prueba.')
@@ -349,7 +376,7 @@ function Observe-Stability([int]$Duration) {
     } while ($seconds -lt $Duration)
     if ($OptimizerBenchmark -and $script:captureAvailable) {
         if ($scans -lt 2) { throw 'La sesión no completó dos análisis sintéticos o más.' }
-        Add-Result 'Análisis repetidos durante la sesión' 'PASA' "$scans análisis de 64 archivos sintéticos de 2 MiB."
+        Add-Result 'Análisis repetidos durante la sesión' 'PASA' "$scans análisis de 64 archivos sintéticos de 2 MiB." | Out-Host
     }
     elseif ($MixedStability -and $script:captureAvailable) {
         Press-UiButton $script:main 'Reanudar'
