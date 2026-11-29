@@ -95,6 +95,10 @@ function Invoke-ResourceStudy([int]$duration) {
                 $path = Join-Path $root ("muestra-{0}.bin" -f $imports)
                 Copy-Item -LiteralPath $sampleFile -Destination $path
                 Invoke-VaultImportFixture $path
+                Open-OptimizerTab 'VaultListTab'
+                $leaf = [IO.Path]::GetFileName($path)
+                Set-Filter $script:main 'Buscar archivos de la bóveda' $leaf
+                [void](Wait-Until { Find-Cell $script:main $leaf } "Falta la importación sintética $imports.")
                 $nextAction = $seconds + 40
             }
             elseif ($phase -eq 'navegacion') {

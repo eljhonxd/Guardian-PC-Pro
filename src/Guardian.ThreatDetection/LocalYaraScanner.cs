@@ -45,8 +45,10 @@ public static partial class LocalYaraScanner
         using var process = Process.Start(options) ?? throw new InvalidOperationException("No se pudo iniciar YARA.");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
-        var stdout = ReadBoundedAsync(process.StandardOutput, timeout.Token);
-        var stderr = ReadBoundedAsync(process.StandardError, timeout.Token);
+        using var outputReader = process.StandardOutput;
+        using var errorReader = process.StandardError;
+        var stdout = ReadBoundedAsync(outputReader, timeout.Token);
+        var stderr = ReadBoundedAsync(errorReader, timeout.Token);
         try
         {
             await Task.WhenAll(process.WaitForExitAsync(timeout.Token), stdout, stderr);

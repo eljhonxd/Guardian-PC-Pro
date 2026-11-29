@@ -44,6 +44,16 @@ public sealed class SetupWindowTests
                 using var model = new MainViewModel(store, monitor, folders, new WindowsEventSources(), new SystemInventory(),
                     new FolderAudit(), new RemoteSessions(), new ApplicationFirewall(), new KernelActivity(), sources,
                     new SelfPerformance(), new BackgroundInventory());
+                model.SetPresentationSection("Monitor de archivos");
+                FileReadObservation[] displayed = [new(DateTimeOffset.UtcNow, "sintetico.txt", null, null)];
+                model.LiveFileEvents = displayed;
+                model.SetPresentationActive(true);
+                Assert.Same(displayed, model.LiveFileEvents);
+                model.SetPresentationActive(false);
+                Assert.Same(displayed, model.LiveFileEvents);
+                model.SetPresentationActive(true);
+                Assert.Empty(model.LiveFileEvents);
+
                 var main = new MainWindow(model, new OptimizerViewModel(Path.GetTempPath()), new VaultViewModel(new VaultStore(Path.GetTempPath())));
                 var navigation = Assert.IsType<TabControl>(main.FindName("Navigation"));
                 navigation.ApplyTemplate();

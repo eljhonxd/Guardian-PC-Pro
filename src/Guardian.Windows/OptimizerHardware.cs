@@ -56,11 +56,12 @@ public static class OptimizerHardware
         start.Environment["PSModulePath"] = Path.Combine(Path.GetDirectoryName(executable)!, "Modules");
         foreach (string arg in new[] { "-NoProfile", "-NonInteractive", "-Command", Query }) start.ArgumentList.Add(arg);
         using var process = Process.Start(start) ?? throw new IOException("Windows no inició la consulta de hardware.");
+        using var reader = process.StandardOutput;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(12));
         try
         {
-            var output = await process.StandardOutput.ReadToEndAsync(timeout.Token).ConfigureAwait(false);
+            var output = await reader.ReadToEndAsync(timeout.Token).ConfigureAwait(false);
             await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
             var rows = process.ExitCode == 0 && !string.IsNullOrWhiteSpace(output)
                 ? (JsonSerializer.Deserialize<OptimizerHardwareReading[]>(output) ?? []).ToList() : [];
