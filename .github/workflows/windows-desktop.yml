@@ -32,7 +32,7 @@ jobs:
       matrix:
         perfil: [interaccion, estabilidad]
     runs-on: windows-2025
-    timeout-minutes: 42
+    timeout-minutes: ${{ matrix.perfil == 'estabilidad' && github.ref_name == 'guardian-validacion-integral' && contains(github.event.head_commit.message, 'medir una hora') && 85 || 42 }}
     steps:
       - uses: actions/checkout@v4
       - name: Descargar y comprobar el ZIP original
@@ -66,6 +66,8 @@ jobs:
         run: ./scripts/Install-Yara-Fixture-CI.ps1
       - name: Ejecutar Guardian y examinar el escritorio
         shell: pwsh
+        env:
+          HOUR_TEST: ${{ contains(github.event.head_commit.message, 'medir una hora') }}
         run: |
           $mode = if ('${{ matrix.perfil }}' -eq 'estabilidad') { @('-StabilitySeconds', '900', '-SkipInteractions', '-MixedStability') } else { @('-StabilitySeconds', '20') }
           if ($env:GITHUB_REF_NAME -eq 'guardian-optimizer-fase-2') {
@@ -73,8 +75,9 @@ jobs:
               else { @('-StabilitySeconds', '1200', '-SkipInteractions', '-OptimizerBenchmark') }
           }
           elseif ($env:GITHUB_REF_NAME -eq 'guardian-validacion-integral') {
+              $seconds = if ($env:HOUR_TEST -eq 'true') { '3600' } else { '900' }
               $mode = if ('${{ matrix.perfil }}' -eq 'interaccion') { @('-StabilitySeconds', '20', '-Optimizer', '-OptimizerPhase2', '-Vault', '-VaultIntegral') }
-              else { @('-StabilitySeconds', '900', '-SkipInteractions', '-MixedStability', '-VaultMeasure', '-VaultIntegral') }
+              else { @('-StabilitySeconds', $seconds, '-SkipInteractions', '-MixedStability', '-VaultMeasure', '-VaultIntegral') }
           }
           elseif ($env:GITHUB_REF_NAME -eq 'guardian-vault') {
               $mode = if ('${{ matrix.perfil }}' -eq 'interaccion') { @('-StabilitySeconds', '20', '-Optimizer', '-OptimizerPhase2', '-Vault') }
