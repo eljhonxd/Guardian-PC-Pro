@@ -82,6 +82,11 @@ def main():
         relations[app_ref].add(reference)
     for reference, item in by_name.values():
         relations[reference].update(by_name[name][0] for name in item.get("dependencies", {}) if name in by_name)
+    runtime = json.loads((args.publish / "GuardianPCPro.runtimeconfig.json").read_text(encoding="utf-8-sig"))
+    for framework in runtime["runtimeOptions"]["includedFrameworks"]:
+        name, version = framework["name"], framework["version"]
+        reference = component(name, version, "framework", classification="framework included in the self-contained publish")
+        relations[app_ref].add(reference)
     for name in ("coreclr.dll", "PresentationFramework.dll"):
         path = args.publish / name
         reference = component(name, "published", "file", path=path)
@@ -93,10 +98,11 @@ def main():
                        classification="compiled into GuardianVaultEngine", license_info={"license": {"id": "BSD-3-Clause"}})
     relations[engine_ref].add(go_ref)
     for match in re.finditer(r"^\s+dep\s+(\S+)\s+(v\S+)\s+(h1:\S+)", version_info, re.MULTILINE):
-        name, version, _ = match.groups()
+        name, version, sum_value = match.groups()
         reference = component(name, version, purl=f"pkg:golang/{quote(name, safe='/')}@{quote(version)}",
                               classification="compiled into GuardianVaultEngine",
                               license_info={"license": {"id": "BSD-3-Clause"}})
+        components[reference]["properties"].append({"name": "go:moduleChecksum", "value": sum_value})
         relations[engine_ref].add(reference)
     assert any(x["name"] == "filippo.io/age" for x in components.values())
     document = {"bomFormat": "CycloneDX", "specVersion": "1.6", "serialNumber": f"urn:uuid:{uuid.uuid4()}",

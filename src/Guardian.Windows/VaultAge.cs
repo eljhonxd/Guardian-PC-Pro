@@ -1,6 +1,6 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Diagnostics;
-using System.Security.Cryptography;
 
 namespace Guardian.Windows;
 
@@ -14,7 +14,7 @@ internal sealed class VaultAge(string executable)
     public async Task<byte[]> ReadSmallAsync(string mode, byte[] secret, Stream source, int cap, CancellationToken token)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cap);
-        byte[] buffer = new byte[cap + 1];
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(checked(cap + 1));
         int size = 0;
         try
         {
@@ -22,7 +22,7 @@ internal sealed class VaultAge(string executable)
             {
                 while (size <= cap)
                 {
-                    int read = await stream.ReadAsync(buffer.AsMemory(size), ct).ConfigureAwait(false);
+                    int read = await stream.ReadAsync(buffer.AsMemory(size, cap + 1 - size), ct).ConfigureAwait(false);
                     if (read == 0) return;
                     size += read;
                 }
@@ -30,7 +30,7 @@ internal sealed class VaultAge(string executable)
             }, token).ConfigureAwait(false);
             return buffer.AsSpan(0, size).ToArray();
         }
-        finally { CryptographicOperations.ZeroMemory(buffer); }
+        finally { ArrayPool<byte>.Shared.Return(buffer, clearArray: true); }
     }
 
     public Task TransformAsync(string mode, byte[] secret, Stream input, Stream output, CancellationToken token) =>
