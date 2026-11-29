@@ -77,3 +77,7 @@ La fase 2 añade estimaciones de limpieza para categorías de Windows, señales 
 ## Guardian Vault
 
 Las pruebas confirmaron el cifrado local de copias, la importación y exportación verificadas, el cambio de contraseña, la recuperación opcional y la restauración de un respaldo anterior. Tras interrumpir una exportación con datos descifrados en disco, Guardian mostró la ubicación privada que se conserva para revisión. Pasaron los bloqueos al minimizar y por inactividad. La aceptación en Windows 11 incluye bloqueo y cierre de sesión reales. [Guía de recuperación](VAULT.md) · [Validación integral y riesgos pendientes](VALIDACION_INTEGRAL.md)
+
+## Estabilidad de recursos y arrastre de Vault
+
+Se corrigió el cierre de conductos del adaptador YARA y del inventario CIM. La regresión Linux identifica cada extremo de lectura después de finalizar la operación. El arrastre de Vault ahora negocia una copia de archivos físicos y respeta el estado de bloqueo. Los ensayos de Explorer y del origen WinForms tienen resultados independientes. [Investigación de recursos y recuperación](ESTABILIDAD_FINAL.md)

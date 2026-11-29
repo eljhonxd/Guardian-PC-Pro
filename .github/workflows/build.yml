@@ -58,6 +58,7 @@ jobs:
             docs/OPTIMIZER.md
             docs/VAULT.md
             docs/VALIDACION_INTEGRAL.md
+            docs/ESTABILIDAD_FINAL.md
             docs/PRIVACY_CLOUD_AUDIT.md
             docs/PHASE_5_AUDIT.md
             docs/DIAGNOSTICS.md
