@@ -188,11 +188,13 @@ function Invoke-VaultExplorerDrag {
             }
             $clickable = New-Object Windows.Point
             if (-not $node.TryGetClickablePoint([ref]$clickable)) { throw 'Explorer no expuso un punto de arrastre.' }
+            [GuardianDesktopNative]::Click($explorer, [int]$clickable.X, [int]$clickable.Y)
+            Start-Sleep -Milliseconds 550
             [GuardianDesktopNative]::DragFile($explorer, [int]$clickable.X, [int]$clickable.Y,
                 $script:mainHandle, [int]($bounds.Left + $bounds.Width / 2), [int]($bounds.Top + $bounds.Height / 2))
+            [void](Wait-Until { Find-Cell $script:main $name } 'La vista no recibió el archivo arrastrado.')
             $opened.Quit()
             $opened = $null
-            [void](Wait-Until { Find-Cell $script:main $name } 'La vista no recibió el archivo arrastrado.')
             Invoke-OptimizerButton 'VaultImport'
             Wait-VaultStatus 'Copias cifradas verificadas.'
             if (-not (Test-Path -LiteralPath $file)) { throw 'El original dejó de estar disponible después del arrastre.' }
