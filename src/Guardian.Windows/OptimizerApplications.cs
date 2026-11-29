@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security;
 using System.Security.Principal;
+using System.Text;
 using Guardian.Core;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
@@ -46,8 +47,9 @@ public sealed class OptimizerApplications
                         previous[key] = history = new();
                     var (cpu, growth) = history.Add(timestamp, total, bytes);
                     seen.Add(key);
-                    string? path = TryImage(process);
-                    bool canClose = CanClose(process, path) && IsCurrentUser(process, identity.User);
+                    using var handle = OpenProcess(0x1000, false, process.Id);
+                    string? path = ReadImage(handle);
+                    bool canClose = CanClose(process, path) && IsCurrentUser(handle, identity.User);
                     found.Add(new(process.Id, process.ProcessName, started, path, bytes, cpu, growth, canClose));
                 }
                 catch (Exception error) when (error is Win32Exception or InvalidOperationException or UnauthorizedAccessException)
@@ -73,23 +75,31 @@ public sealed class OptimizerApplications
         {
             using var process = Process.GetProcessById(request.Pid);
             using var identity = WindowsIdentity.GetCurrent();
-            if (!IsCurrentUser(process, identity.User) || process.StartTime.ToUniversalTime() != request.Started ||
-                !string.Equals(TryImage(process), request.Path, StringComparison.OrdinalIgnoreCase) ||
+            // Hold the queried process object until Windows receives the close request.
+            using var handle = OpenProcess(0x1000, false, request.Pid);
+            if (!IsCurrentUser(handle, identity.User) || process.StartTime.ToUniversalTime() != request.Started ||
+                !string.Equals(ReadImage(handle), request.Path, StringComparison.OrdinalIgnoreCase) ||
                 !CanClose(process, request.Path)) return false;
             return process.CloseMainWindow();
         }
         catch (Exception error) when (error is Win32Exception or InvalidOperationException or ArgumentException) { return false; }
     }
 
-    private static string? TryImage(Process process)
+    private static string? ReadImage(SafeProcessHandle handle)
     {
-        try { return process.MainModule?.FileName; }
-        catch (Exception error) when (error is Win32Exception or InvalidOperationException) { return null; }
+        if (handle.IsInvalid) return null;
+        var path = new StringBuilder(1024);
+        int length = path.Capacity;
+        if (QueryFullProcessImageName(handle, 0, path, ref length)) return path.ToString();
+        if (Marshal.GetLastPInvokeError() != 122) return null; // ERROR_INSUFFICIENT_BUFFER
+        path.EnsureCapacity(32768);
+        length = path.Capacity;
+        return QueryFullProcessImageName(handle, 0, path, ref length) ? path.ToString() : null;
     }
 
-    private static bool IsCurrentUser(Process process, SecurityIdentifier? expected)
+    private static bool IsCurrentUser(SafeProcessHandle process, SecurityIdentifier? expected)
     {
-        if (expected is null || !OpenProcessToken(process.SafeHandle, 8, out var token)) return false;
+        if (process.IsInvalid || expected is null || !OpenProcessToken(process, 8, out var token)) return false;
         using (token)
         using (var identity = new WindowsIdentity(token.DangerousGetHandle()))
             return identity.User is { } user && expected.Equals(user);
@@ -217,6 +227,14 @@ public sealed class OptimizerApplications
         }
         return apps.Distinct().OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
     }
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    private static extern SafeProcessHandle OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, int id);
+
+    [DllImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryFullProcessImageName(SafeProcessHandle process, uint flags, StringBuilder path,
+        ref int length);
 
     [DllImport("advapi32.dll", ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

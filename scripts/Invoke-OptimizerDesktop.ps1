@@ -15,10 +15,17 @@ function Invoke-OptimizerButton([string]$Id) {
 }
 
 function Assert-OptimizerStatus([string]$Text, [int]$Seconds = 20) {
-    [void](Wait-Until {
-        $field = Find-Control $script:main '' $controlType::Text 'OptimizerStatus' -Visible
-        $field -and $field.Current.Name.Contains($Text)
-    } "Optimizer no informó: $Text" $Seconds)
+    try {
+        [void](Wait-Until {
+            $field = Find-Control $script:main '' $controlType::Text 'OptimizerStatus' -Visible
+            $field -and $field.Current.Name.Contains($Text)
+        } "Optimizer no informó: $Text" $Seconds)
+    }
+    catch {
+        $field = Find-Control $script:main '' $controlType::Text 'OptimizerStatus'
+        $actual = if ($field) { $field.Current.Name } else { '(control ausente)' }
+        throw "Optimizer no informó: $Text Estado final: $actual"
+    }
 }
 
 function Select-OptimizerRow([string]$Id, [string]$Name) {
@@ -127,7 +134,7 @@ public static class OptimizerFixture
             Invoke-OptimizerButton 'OptimizerAnalyze'
             Send-AuditConfirmation 'Confirmar optimización' 6
             Assert-OptimizerStatus 'Optimización finalizada.'
-            if (Get-ItemPropertyValue -Path $registry -Name $valueName -ErrorAction SilentlyContinue) {
+            if ($null -ne (Get-Item -LiteralPath $registry).GetValue($valueName, $null)) {
                 throw 'La entrada de prueba permaneció en el registro.'
             }
             Open-OptimizerTab 'OptimizerHistory'
@@ -157,11 +164,13 @@ public static class OptimizerFixture
             Open-OptimizerTab 'OptimizerOverview'
             'El ejecutable sintético respondió a la solicitud de cierre de su ventana.'
         }
-        Run-Case 'Optimizer carga inventario, perfiles y sensores de hardware' {
+        Run-Case 'Optimizer consulta aplicaciones instaladas' {
             Open-OptimizerTab 'OptimizerInstalled'
             Invoke-OptimizerButton 'OptimizerRefreshInstalled'
             Assert-OptimizerStatus 'aplicaciones informadas por el registro'
             [void](Save-Png $script:main 'optimizer-07-aplicaciones')
+        }
+        Run-Case 'Optimizer activa los perfiles Gaming e IA' {
             Open-OptimizerTab 'OptimizerGaming'
             Invoke-OptimizerButton 'OptimizerActivateGaming'
             [void](Assert-Visible $script:main 'Perfil activo · Gaming' $controlType::Text)
@@ -170,6 +179,8 @@ public static class OptimizerFixture
             Invoke-OptimizerButton 'OptimizerActivateAi'
             [void](Assert-Visible $script:main 'Perfil activo · IA y productividad' $controlType::Text)
             [void](Save-Png $script:main 'optimizer-09-ia')
+        }
+        Run-Case 'Optimizer informa la disponibilidad de los sensores de hardware' {
             Open-OptimizerTab 'OptimizerHardware'
             Invoke-OptimizerButton 'OptimizerRefreshHardware'
             [void](Wait-Until {

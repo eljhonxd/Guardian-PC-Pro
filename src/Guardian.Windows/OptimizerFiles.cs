@@ -14,7 +14,7 @@ public sealed class OptimizerFiles(string dataDirectory)
 {
     private const FileAttributes Excluded = FileAttributes.Directory | FileAttributes.ReparsePoint |
         FileAttributes.System | FileAttributes.Offline | FileAttributes.ReadOnly | FileAttributes.Device |
-        (FileAttributes)0x00400000;
+        FileAttributes.Hidden | (FileAttributes)0x00440000;
     private const uint ReadAttributes = 0x80;
     private const uint DeleteAccess = 0x10000;
     private const uint OpenReparsePoint = 0x00200000;
@@ -31,7 +31,7 @@ public sealed class OptimizerFiles(string dataDirectory)
             if (!IsOwnedTemporary(path)) continue;
             try
             {
-                using var file = Open(path, ReadAttributes, FileShare.None, OpenReparsePoint);
+                using var file = Open(path, ReadAttributes | DeleteAccess, FileShare.None, OpenReparsePoint);
                 var item = Inspect(file, path);
                 if (item.ModifiedUtc < DateTime.UtcNow.AddDays(-1)) result.Add(item);
             }

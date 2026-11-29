@@ -47,7 +47,7 @@ public static class StorageExplorer
                         var attributes = File.GetAttributes(path);
                         if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Offline |
                             FileAttributes.System | FileAttributes.Device | FileAttributes.Hidden |
-                            (FileAttributes)0x00400000)) != 0)
+                            (FileAttributes)0x00440000)) != 0)
                         {
                             skipped++;
                             continue;
