@@ -75,6 +75,17 @@ function Invoke-VaultDesktop {
         Open-OptimizerTab 'VaultSettingsTab'
         [void](Assert-Visible $script:main 'Bloqueo y contraseña' $controlType::Text)
         [void](Save-Png $script:main 'vault-05-bloqueo')
+        Open-Section 'Configuración'
+        Toggle-Ui $script:main 'Usar Liquid Glass Light' 'On'
+        try {
+            Open-Section 'Guardian Vault'
+            Open-OptimizerTab 'VaultCreateTab'
+            [void](Save-Png $script:main 'vault-11-claro')
+        }
+        finally {
+            Open-Section 'Configuración'
+            Toggle-Ui $script:main 'Usar Liquid Glass Light' 'Off'
+        }
     }
 }
 
@@ -135,14 +146,14 @@ function Invoke-VaultAbruptRecovery {
     $vaultRoot = Join-Path $env:LOCALAPPDATA 'GuardianPCPro/Vaults'
     $vault = @(Get-ChildItem -LiteralPath $vaultRoot -Directory -Filter '*.guardianvault')
     if ($vault.Count -ne 1) { throw 'La prueba de recuperación esperaba una bóveda sintética.' }
-    $input = Join-Path $env:RUNNER_TEMP 'GuardianVault-interrumpido.bin'
-    $fixture = [IO.File]::Create($input)
+    $fixturePath = Join-Path $env:RUNNER_TEMP 'GuardianVault-interrumpido.bin'
+    $fixture = [IO.File]::Create($fixturePath)
     try { $fixture.SetLength(512MB) }
     finally { $fixture.Dispose() }
 
     Reopen-VaultFixture
     Open-OptimizerTab 'VaultImportTab'
-    Set-Filter $script:main 'Ruta completa para importar' $input
+    Set-Filter $script:main 'Ruta completa para importar' $fixturePath
     Press-UiButton $script:main 'Seleccionar ruta'
     Invoke-OptimizerButton 'VaultImport'
     $watch = [Diagnostics.Stopwatch]::StartNew()
@@ -161,7 +172,7 @@ function Invoke-VaultAbruptRecovery {
     try {
         [void](Wait-Until { Find-Cell $script:main 'Muestra-ñ.txt' } 'No se recuperó la entrada publicada.')
         if (Find-Cell $script:main 'GuardianVault-interrumpido.bin') { throw 'El archivo incompleto apareció en el catálogo.' }
-        if ((Get-Item -LiteralPath $input).Length -ne 512MB) { throw 'El original sintético cambió tras el cierre.' }
+        if ((Get-Item -LiteralPath $fixturePath).Length -ne 512MB) { throw 'El original sintético cambió tras el cierre.' }
         [void](Save-Png $script:main 'vault-10-recuperada')
         [ordered]@{ procesoInterrumpido=$closed; procesoRecuperado=$script:appProcess.Id; loteDetectado=$true
             originalConservado=$true; archivoConfirmadoVisible=$true; archivoIncompletoVisible=$false } |
@@ -172,7 +183,7 @@ function Invoke-VaultAbruptRecovery {
         if (-not $script:appProcess.WaitForExit(12000) -or $script:appProcess.ExitCode -ne 0) {
             throw 'Guardian no cerró correctamente después de recuperar la bóveda.'
         }
-        Remove-Item -LiteralPath $input
+        Remove-Item -LiteralPath $fixturePath
     }
     'Se observó un lote en preparación y se terminó el proceso de prueba. Al reabrir, el contenido confirmado seguía visible y el lote incompleto quedó fuera del catálogo.'
 }
