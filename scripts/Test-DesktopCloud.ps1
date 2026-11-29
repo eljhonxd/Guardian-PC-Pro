@@ -567,7 +567,10 @@ try {
         if ($Vault -or $VaultMeasure) {
             . (Join-Path $PSScriptRoot 'Invoke-VaultDesktop.ps1')
             if ($Vault) { Invoke-VaultDesktop }
-            if ($VaultIntegral) { . (Join-Path $PSScriptRoot 'Invoke-VaultIntegral.ps1') }
+            if ($VaultIntegral) {
+                . (Join-Path $PSScriptRoot 'Invoke-OptimizerDesktop.ps1')
+                . (Join-Path $PSScriptRoot 'Invoke-VaultIntegral.ps1')
+            }
             if ($VaultMeasure) {
                 Run-Case 'Guardian Vault importa 128 MiB y se bloquea por inactividad' { Invoke-VaultMeasurement }
                 if ($VaultIntegral) {

@@ -156,6 +156,17 @@ public static class GuardianDesktopNative
         finally { CloseHandle(process); }
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Point { public int X, Y; }
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Point point);
+
+    private static uint ProcessAt(int x, int y)
+    {
+        uint pid;
+        GetWindowThreadProcessId(WindowFromPoint(new Point { X = x, Y = y }), out pid);
+        return pid;
+    }
+
     public static void DragFile(IntPtr source, int fromX, int fromY, IntPtr destination, int toX, int toY)
     {
         Rect a, b;
@@ -164,6 +175,11 @@ public static class GuardianDesktopNative
             toX < b.Left || toX >= b.Right || toY < b.Top || toY >= b.Bottom ||
             (toX >= a.Left && toX < a.Right && toY >= a.Top && toY < a.Bottom))
             throw new InvalidOperationException("El origen o el destino no está visible.");
+        uint sourcePid, targetPid;
+        GetWindowThreadProcessId(source, out sourcePid);
+        GetWindowThreadProcessId(destination, out targetPid);
+        if (ProcessAt(fromX, fromY) != sourcePid || ProcessAt(toX, toY) != targetPid)
+            throw new InvalidOperationException("Otra ventana cubre uno de los puntos de arrastre.");
         if (!SetCursorPos(fromX, fromY))
             throw new InvalidOperationException("Windows no pudo colocar el puntero.");
         var down = new[] { new Input { Mouse = new MouseInput { Flags = 2 } } };
@@ -175,8 +191,17 @@ public static class GuardianDesktopNative
             System.Threading.Thread.Sleep(150);
             for (int step = 1; step <= 16; step++)
             {
-                SetCursorPos(fromX + (toX - fromX) * step / 16, fromY + (toY - fromY) * step / 16);
-                System.Threading.Thread.Sleep(36);
+                int x = fromX + (toX - fromX) * step / 16;
+                int y = fromY + (toY - fromY) * step / 16;
+                var screen = SystemInformation.VirtualScreen;
+                var move = new[] { new Input { Mouse = new MouseInput {
+                    X = (x - screen.Left) * 65535 / Math.Max(1, screen.Width - 1),
+                    Y = (y - screen.Top) * 65535 / Math.Max(1, screen.Height - 1),
+                    Flags = 0xC001 // MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK | MOUSEEVENTF_MOVE
+                } } };
+                if (SendInput(1, move, Marshal.SizeOf(typeof(Input))) != 1)
+                    throw new InvalidOperationException("Windows no pudo desplazar el archivo.");
+                System.Threading.Thread.Sleep(60);
             }
             System.Threading.Thread.Sleep(150);
         }
