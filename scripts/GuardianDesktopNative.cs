@@ -181,7 +181,9 @@ public static class GuardianDesktopNative
         return pid;
     }
 
-    public static void DragFile(IntPtr source, int fromX, int fromY, IntPtr destination, int toX, int toY)
+    [DllImport("user32.dll")] private static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+
+    public static void DragFile(IntPtr source, int fromX, int fromY, IntPtr destination, int toX, int toY, bool requestCopy = false)
     {
         Rect a, b;
         if (!IsForeground(source) || !GetWindowRect(source, out a) || !GetWindowRect(destination, out b) ||
@@ -203,6 +205,15 @@ public static class GuardianDesktopNative
         try
         {
             System.Threading.Thread.Sleep(150);
+            if (requestCopy)
+            {
+                // Let the shell start the drag within the file row, then request a copy.
+                int distance = SystemInformation.DragSize.Width + 2;
+                if (!SetCursorPos(fromX + distance, fromY))
+                    throw new InvalidOperationException("No se pudo iniciar el gesto dentro de la fila.");
+                System.Threading.Thread.Sleep(200);
+                keybd_event(0x11, 0, 0, UIntPtr.Zero); // VK_CONTROL
+            }
             for (int step = 1; step <= 16; step++)
             {
                 int x = fromX + (toX - fromX) * step / 16;
@@ -219,7 +230,11 @@ public static class GuardianDesktopNative
             }
             System.Threading.Thread.Sleep(150);
         }
-        finally { SendInput(1, up, Marshal.SizeOf(typeof(Input))); }
+        finally
+        {
+            SendInput(1, up, Marshal.SizeOf(typeof(Input)));
+            if (requestCopy) keybd_event(0x11, 0, 2, UIntPtr.Zero);
+        }
     }
 
     public static IntPtr ShowFileDropFixture(string path)

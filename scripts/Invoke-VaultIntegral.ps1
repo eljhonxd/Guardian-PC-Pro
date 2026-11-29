@@ -192,7 +192,7 @@ function Invoke-VaultExplorerDrag {
             [ordered]@{ x=$x; y=$y; ancho=$icon.Width; alto=$icon.Height } |
                 ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $OutputDirectory 'vault-explorer-icono.json')
             [GuardianDesktopNative]::DragFile($explorer, $x, $y,
-                $script:mainHandle, [int]($bounds.Left + $bounds.Width / 2), [int]($bounds.Top + $bounds.Height / 2))
+                $script:mainHandle, [int]($bounds.Left + $bounds.Width / 2), [int]($bounds.Top + $bounds.Height / 2), $true)
             [void](Wait-Until { Find-Cell $script:main $name } 'La vista no recibió el archivo arrastrado.')
             $opened.Quit()
             $opened = $null
