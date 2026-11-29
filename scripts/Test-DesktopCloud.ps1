@@ -290,6 +290,11 @@ function Observe-Stability([int]$Duration) {
                 Press-UiButton $script:main 'Pausar'
                 [void](Assert-Visible $script:main 'Reanudar' $controlType::Button)
                 $phase = 'visible-pausada'
+                if ($env:GUARDIAN_PAUSE_CONTROL -eq 'minimizada') {
+                    [GuardianDesktopNative]::Show($script:mainHandle, 6)
+                    [void](Wait-Until { [GuardianDesktopNative]::IsIconic($script:mainHandle) } 'No se minimizó durante la pausa.')
+                    $phase = 'minimizada-pausada'
+                }
                 if ($env:GUARDIAN_PAUSE_TRACE -eq '1') {
                     & wpr.exe -start Handle -filemode -instancename GuardianCiPause | Out-Host
                     if ($LASTEXITCODE) { throw "Windows no permitió iniciar el perfil Handle ($LASTEXITCODE)." }
@@ -313,7 +318,8 @@ function Observe-Stability([int]$Duration) {
             $nextTypes = $seconds + 90
             $lastTypesPhase = $phase
         }
-        $responds = $script:appProcess.Responding
+        $skipPing = $phase -eq 'visible-pausada' -and $env:GUARDIAN_PAUSE_CONTROL -eq 'sin-sondeo-de-ventana'
+        $responds = if (-not $skipPing) { $script:appProcess.Responding }
         $samples.Add([pscustomobject]@{
             utc = [DateTime]::UtcNow.ToString('o'); segundos = [Math]::Round($seconds, 3)
             ramMiB = [Math]::Round($script:appProcess.WorkingSet64 / 1MB, 2)
@@ -329,7 +335,7 @@ function Observe-Stability([int]$Duration) {
             walBytes = $(if ($wal) { $wal.Length } else { 0 })
             shmBytes = $(if ($shm) { $shm.Length } else { 0 })
         })
-        if (-not $responds) { throw "La ventana dejó de responder tras $([int]$seconds) segundos." }
+        if ($responds -eq $false) { throw "La ventana dejó de responder tras $([int]$seconds) segundos." }
         $previousTime = $seconds
         $previousCpu = $cpu
         if ($seconds -lt $Duration) {
@@ -357,10 +363,15 @@ function Observe-Stability([int]$Duration) {
         Add-Result 'Análisis repetidos durante la sesión' 'PASA' "$scans análisis de 64 archivos sintéticos de 2 MiB." | Out-Host
     }
     elseif ($MixedStability -and $script:captureAvailable) {
+        if ($env:GUARDIAN_PAUSE_CONTROL -eq 'minimizada') {
+            [GuardianDesktopNative]::Show($script:mainHandle, 9)
+            Focus-Window $script:mainHandle
+        }
         Press-UiButton $script:main 'Reanudar'
         [void](Assert-Visible $script:main 'Pausar' $controlType::Button)
     }
-    "$($samples.Count) muestras durante $([Math]::Round($seconds, 1)) s. El proceso siguió vivo y respondió a Windows en cada muestra."
+    $pings = @($samples | Where-Object { $_.responde -eq $true }).Count
+    "$($samples.Count) muestras durante $([Math]::Round($seconds, 1)) s. El proceso siguió vivo. Respondió en las $pings comprobaciones de ventana habilitadas."
 }
 
 $fixture = Join-Path $env:RUNNER_TEMP 'GuardianFixture-Cloud'

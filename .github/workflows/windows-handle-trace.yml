@@ -9,6 +9,10 @@ permissions:
   actions: read
 jobs:
   trace:
+    strategy:
+      fail-fast: false
+      matrix:
+        control: [visible, sin-sondeo-de-ventana, minimizada]
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -29,6 +33,7 @@ jobs:
       - name: Repetir interrupción sintética y trazar únicamente la fase de pausa
         env:
           GUARDIAN_PAUSE_TRACE: '1'
+          GUARDIAN_PAUSE_CONTROL: ${{ matrix.control }}
         run: |
           $portable = "$env:RUNNER_TEMP/guardian-desktop-portable"
           $output = "$env:RUNNER_TEMP/guardian-desktop-evidence"
@@ -37,7 +42,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Guardian-pilas-en-pausa
+          name: Guardian-pilas-en-pausa-${{ matrix.control }}
           path: |
             ${{ runner.temp }}/guardian-desktop-evidence/pilas-guardian.json
             ${{ runner.temp }}/guardian-desktop-evidence/rendimiento.csv
