@@ -185,6 +185,9 @@ function Invoke-VaultExplorerDrag {
                 finally { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($keys) }
             }
             [void](Wait-Until { [GuardianDesktopNative]::IsForeground($explorer) } 'Explorer no recuperó el foco.')
+            $iconView = $opened.Document
+            try { $iconView.CurrentViewMode = 1 } # FVM_ICON
+            finally { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($iconView) }
             [void][GuardianDesktopNative]::Capture($explorer, $explorerPid, (Join-Path $OutputDirectory 'vault-explorer-origen.png'))
             $window = $elementType::FromHandle($explorer)
             $node = Wait-Until {
@@ -205,20 +208,39 @@ function Invoke-VaultExplorerDrag {
             } finally { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($view) }
             $icon = $node.Current.BoundingRectangle
             # Explorer's UIA row can extend past the window. Locate the displayed filename itself.
-            $label = Find-Control $node '' $controlType::Text -Visible
-            if ($label -and $label.Current.BoundingRectangle.Width -gt 5) {
-                $labelRect = $label.Current.BoundingRectangle
-                $x = [int]($labelRect.Left + [Math]::Min(18,$labelRect.Width / 2))
-                $y = [int]($labelRect.Top + $labelRect.Height / 2)
-            } else {
-                $x = [int]($icon.Left + [Math]::Min(45,$icon.Width / 2))
-                $y = [int]($icon.Top + $icon.Height / 2)
+            $x = [int]($icon.Left + $icon.Width / 2)
+            $y = [int]($icon.Top + [Math]::Min(22, $icon.Height / 2))
+            $targetX = [int]($bounds.Left + $bounds.Width / 2)
+            $targetY = [int]($bounds.Top + $bounds.Height / 2)
+            $evidence = [ordered]@{ origenX=$x; origenY=$y; destinoX=$targetX; destinoY=$targetY
+                ancho=$icon.Width; alto=$icon.Height; controlExterno='sin ejecutar'; seleccionGuardian='sin comprobar' }
+            try {
+                # Identical shell source and pointer gesture against an independent OLE receiver.
+                $receiver = [GuardianDesktopNative]::ShowDropReceiverFixture()
+                try {
+                    [GuardianDesktopNative]::Focus($explorer)
+                    $center = [GuardianDesktopNative]::ClientCenter($receiver)
+                    [GuardianDesktopNative]::DragFile($explorer,$x,$y,$receiver,$center[0],$center[1])
+                    Start-Sleep -Milliseconds 350
+                    $evidence.controlExterno = $elementType::FromHandle($receiver).Current.Name
+                } finally { [GuardianDesktopNative]::Close($receiver) }
+                foreach ($requestCopy in $false,$true) {
+                    [GuardianDesktopNative]::Focus($explorer)
+                    $v = $opened.Document
+                    try { foreach ($item in @($v.Folder.Items())) { $v.SelectItem($item,1) } }
+                    finally { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($v) }
+                    [GuardianDesktopNative]::DragFile($explorer,$x,$y,$script:mainHandle,$targetX,$targetY,$requestCopy)
+                    Start-Sleep -Milliseconds 350
+                    $received = Find-Cell $script:main 'elementos por copiar'
+                    if ($received) { $evidence.seleccionGuardian = $received.Current.Name }
+                    if ($received -and $received.Current.Name -like '3 elementos por copiar*') { break }
+                }
+                if ($evidence.seleccionGuardian -notlike '3 elementos por copiar*') {
+                    throw "Selección de Explorer sin confirmar en Vault. Destino independiente: $($evidence.controlExterno)."
+                }
+            } finally {
+                $evidence | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $OutputDirectory 'vault-explorer-gesto.json')
             }
-            [ordered]@{ x=$x; y=$y; ancho=$icon.Width; alto=$icon.Height } |
-                ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $OutputDirectory 'vault-explorer-icono.json')
-            [GuardianDesktopNative]::DragFile($explorer, $x, $y,
-                $script:mainHandle, [int]($bounds.Left + $bounds.Width / 2), [int]($bounds.Top + $bounds.Height / 2), $true)
-            [void](Wait-Until { Find-Cell $script:main '3 elementos por copiar' } 'La vista no recibió la selección de Explorer.')
             $opened.Quit()
             $opened = $null
             Invoke-OptimizerButton 'VaultImport'

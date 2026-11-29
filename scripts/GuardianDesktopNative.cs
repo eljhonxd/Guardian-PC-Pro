@@ -239,6 +239,43 @@ public static class GuardianDesktopNative
         }
     }
 
+    public static IntPtr ShowDropReceiverFixture()
+    {
+        var ready = new TaskCompletionSource<IntPtr>();
+        var thread = new Thread(delegate()
+        {
+            try
+            {
+                var area = Screen.PrimaryScreen.WorkingArea;
+                using (var form = new Form { Text = "Destino de control", AllowDrop = true, TopMost = true,
+                    StartPosition = FormStartPosition.Manual, Location = new Point(area.Right - 275, area.Top + 48),
+                    Size = new Size(250, 150) })
+                {
+                    form.DragEnter += delegate(object sender, DragEventArgs e)
+                    {
+                        bool files = e.Data.GetDataPresent(DataFormats.FileDrop, false);
+                        form.Text = files ? "Control: FileDrop" : "Control: otro formato";
+                        e.Effect = files ? DragDropEffects.Copy : DragDropEffects.None;
+                    };
+                    form.DragDrop += delegate(object sender, DragEventArgs e)
+                    {
+                        var files = e.Data.GetData(DataFormats.FileDrop, false) as string[];
+                        form.Text = "Control: recibidos " + (files == null ? 0 : files.Length);
+                        e.Effect = files == null ? DragDropEffects.None : DragDropEffects.Copy;
+                    };
+                    form.Shown += delegate { ready.TrySetResult(form.Handle); };
+                    Application.Run(form);
+                }
+            }
+            catch (Exception error) { ready.TrySetException(error); }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.IsBackground = true;
+        thread.Start();
+        if (!ready.Task.Wait(8000)) throw new InvalidOperationException("No se abrió el destino OLE de control.");
+        return ready.Task.GetAwaiter().GetResult();
+    }
+
     public static IntPtr ShowFileDropFixture(string[] paths)
     {
         var ready = new TaskCompletionSource<IntPtr>();
