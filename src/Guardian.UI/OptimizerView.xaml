@@ -1,0 +1,365 @@
+<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:Guardian.UI" x:Class="Guardian.UI.OptimizerView">
+    <UserControl.Resources>
+        <Style x:Key="OptimizerTabs" TargetType="TabControl">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabControl">
+                        <DockPanel>
+                            <WrapPanel DockPanel.Dock="Top" IsItemsHost="True" KeyboardNavigation.TabNavigation="Local"/>
+                            <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Margin="0,9,0,0"/>
+                        </DockPanel>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="OptimizerTab" TargetType="TabItem" BasedOn="{StaticResource DetailTab}">
+            <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+        <Style x:Key="OptimizerHeading" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,5,0,6"/>
+        </Style>
+        <DataTemplate x:Key="OptimizerWorkload">
+            <StackPanel>
+                <TextBlock Text="Usa el perfil correspondiente para observar el objetivo." Style="{StaticResource Muted}"/>
+                <DataGrid Height="145" ItemsSource="{Binding WorkloadRows}" AutomationProperties.Name="Procesos del perfil">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Nombre" Binding="{Binding Name}" Width="2*"/>
+                        <DataGridTextColumn Header="PID" Binding="{Binding Pid}" Width="*"/>
+                        <DataGridTextColumn Header="Memoria privada (bytes)" Binding="{Binding PrivateBytes, StringFormat=N0, TargetNullValue=—}" Width="2*"/>
+                        <DataGridTextColumn Header="CPU %" Binding="{Binding CpuPercent, StringFormat=N1, TargetNullValue=—}" Width="*"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </StackPanel>
+        </DataTemplate>
+    </UserControl.Resources>
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="{DynamicResource HeroBrush}" BorderBrush="{DynamicResource StrokeBrush}"
+                BorderThickness="1" CornerRadius="16" Padding="15,10" Margin="0,0,0,9">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Analizar y optimizar" Command="{Binding AnalyzeAndOptimizeCommand}"
+                        AutomationProperties.AutomationId="OptimizerAnalyze" VerticalAlignment="Center"/>
+                <TextBlock Text="Guardian Optimizer" FontSize="25" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+            </DockPanel>
+        </Border>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,5,0,0">
+            <Button DockPanel.Dock="Right" Content="Cancelar" IsEnabled="{Binding Busy}" Command="{Binding CancelCommand}"
+                    AutomationProperties.AutomationId="OptimizerCancel"/>
+            <TextBlock Text="{Binding Status}" TextWrapping="Wrap" VerticalAlignment="Center"
+                       Foreground="{DynamicResource AccentBrush}" AutomationProperties.AutomationId="OptimizerStatus"
+                       AutomationProperties.LiveSetting="Polite"/>
+        </DockPanel>
+        <TabControl Style="{StaticResource OptimizerTabs}">
+            <TabItem Header="Resumen" Style="{StaticResource OptimizerTab}" AutomationProperties.AutomationId="OptimizerOverview">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <UniformGrid Columns="2">
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="CPU · 0–100 %" Style="{StaticResource OptimizerHeading}"/>
+                                    <ui:TrendChart Height="65" Values="{Binding CpuTrend}" LineBrush="{DynamicResource AccentBrush}"
+                                                   GridBrush="{DynamicResource StrokeBrush}" AutomationProperties.Name="Historial de CPU"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Memoria física · 0–100 %" Style="{StaticResource OptimizerHeading}"/>
+                                    <ui:TrendChart Height="65" Values="{Binding RamTrend}" LineBrush="{DynamicResource GreenBrush}"
+                                                   GridBrush="{DynamicResource StrokeBrush}" AutomationProperties.Name="Historial de memoria"/>
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+                        <TextBlock Text="Valores y origen de cada sensor" Style="{StaticResource OptimizerHeading}"/>
+                        <DataGrid ItemsSource="{Binding Metrics}" Height="222" AutomationProperties.Name="Sensores de rendimiento">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Medición" Width="2*" Binding="{Binding Label}" ElementStyle="{StaticResource ClippedTableText}"/>
+                                <DataGridTextColumn Header="Valor actual" Width="2*" Binding="{Binding Value}" ElementStyle="{StaticResource ClippedTableText}"/>
+                                <DataGridTextColumn Header="Origen" Width="2*" Binding="{Binding Source}" ElementStyle="{StaticResource ClippedTableText}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Text="Recomendaciones basadas en las últimas muestras" Style="{StaticResource OptimizerHeading}"/>
+                        <ItemsControl ItemsSource="{Binding Findings}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource Card}">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Evidence}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding Action}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="Cambios seleccionados" Style="{StaticResource OptimizerHeading}"/>
+                        <TextBlock Text="{Binding Planned}" TextWrapping="Wrap" AutomationProperties.AutomationId="OptimizerPlan"/>
+                        <WrapPanel Margin="0,7">
+                            <Button Content="Vaciar selección" Command="{Binding ClearPlanCommand}"/>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding Report}" TextWrapping="Wrap" AutomationProperties.AutomationId="OptimizerReport"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Memoria RAM" Style="{StaticResource OptimizerTab}" AutomationProperties.AutomationId="OptimizerMemory">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="Procesos y memoria privada" Style="{StaticResource OptimizerHeading}"/>
+                        <TextBlock Text="El crecimiento sostenido orienta la revisión. Las muestras no pueden demostrar que una aplicación esté inactiva ni que tenga una fuga."
+                                   Style="{StaticResource Muted}"/>
+                        <WrapPanel>
+                            <TextBox Width="220" Margin="0,0,8,4" Text="{Binding ProcessFilter, UpdateSourceTrigger=PropertyChanged}"
+                                     AutomationProperties.Name="Buscar procesos de Optimizer" ToolTip="Busca por nombre o PID"/>
+                            <Button Content="Añadir cierre normal a la selección" HorizontalAlignment="Left"
+                                    Command="{Binding PlanCloseCommand}" AutomationProperties.AutomationId="OptimizerPlanClose"/>
+                        </WrapPanel>
+                    </StackPanel>
+                    <ui:SnapshotGrid ItemsSource="{Binding ProcessRows}" SelectedItem="{Binding SelectedProcess, Mode=TwoWay}"
+                                     AutomationProperties.AutomationId="OptimizerProcesses" Margin="0,7,0,0">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Nombre" Binding="{Binding Name}" Width="2*"/>
+                            <DataGridTextColumn Header="PID" Binding="{Binding Pid}" Width="70"/>
+                            <DataGridTextColumn Header="Privada (bytes)" Binding="{Binding PrivateBytes, StringFormat=N0, TargetNullValue=—}" Width="116"/>
+                            <DataGridTextColumn Header="CPU %" Binding="{Binding CpuPercent, StringFormat=N1, TargetNullValue=—}" Width="70"/>
+                            <DataGridTextColumn Header="Aumento (MiB)" Binding="{Binding GrowthMiB, StringFormat=N1, TargetNullValue=—}" Width="112"/>
+                            <DataGridCheckBoxColumn Header="Cierre" Binding="{Binding CanClose, Mode=OneWay}" Width="64"/>
+                        </DataGrid.Columns>
+                    </ui:SnapshotGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Limpieza" Style="{StaticResource OptimizerTab}" AutomationProperties.AutomationId="OptimizerCleanup">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="Vista previa de temporales propios" Style="{StaticResource OptimizerHeading}"/>
+                        <TextBlock Text="Guardian solo propone apartar sus temporales de más de 24 horas. Puedes restaurarlos desde Historial o eliminarlos allí con una segunda confirmación."
+                                   Style="{StaticResource Muted}"/>
+                        <TextBlock Text="Para la papelera, cachés de aplicaciones, informes y categorías del sistema, revisa Sensor de almacenamiento en Windows."
+                                   Style="{StaticResource Muted}"/>
+                        <WrapPanel>
+                            <Button Content="Buscar temporales propios" Command="{Binding RefreshCleanupCommand}" AutomationProperties.AutomationId="OptimizerRefreshCleanup"/>
+                            <Button Content="Añadir archivo a la selección" Command="{Binding PlanCleanupCommand}" AutomationProperties.AutomationId="OptimizerPlanFile"/>
+                            <Button Content="Sensor de almacenamiento" Command="{Binding OpenSettingsCommand}" CommandParameter="Storage"/>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding SelectedCleanup.Path}" TextWrapping="Wrap" Margin="0,5"/>
+                    </StackPanel>
+                    <DataGrid ItemsSource="{Binding CleanupRows}" SelectedItem="{Binding SelectedCleanup}" AutomationProperties.AutomationId="OptimizerCleanupRows">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Ubicación · temporal propio" Binding="{Binding Path}" Width="*" ElementStyle="{StaticResource ClippedTableText}"/>
+                            <DataGridTextColumn Header="Bytes" Binding="{Binding Bytes, StringFormat=N0}" Width="110"/>
+                            <DataGridTextColumn Header="Modificación UTC" Binding="{Binding ModifiedUtc, StringFormat=g}" Width="140"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Almacenamiento" Style="{StaticResource OptimizerTab}" AutomationProperties.AutomationId="OptimizerStorage">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="Explora una carpeta propia" Style="{StaticResource OptimizerHeading}"/>
+                        <TextBlock Text="Vista de solo lectura. La opción de duplicados compara bytes y SHA-256, sin borrar archivos. El análisis se puede cancelar."
+                                   Style="{StaticResource Muted}"/>
+                        <WrapPanel>
+                            <CheckBox Content="Comprobar duplicados con SHA-256" IsChecked="{Binding VerifyDuplicates}" Foreground="{DynamicResource TextBrush}"
+                                      VerticalAlignment="Center" Margin="0,0,12,0" AutomationProperties.AutomationId="OptimizerDuplicates"/>
+                            <Button Content="Elegir carpeta y analizar" Command="{Binding ScanStorageCommand}" AutomationProperties.AutomationId="OptimizerScan"/>
+                            <Button Content="Abrir ubicación" Command="{Binding OpenStorageLocationCommand}"/>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding StorageRoot}" TextWrapping="Wrap" Margin="0,5"/>
+                        <TextBox Text="{Binding StorageFilter, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Buscar archivos o duplicados" Margin="0,0,0,8"/>
+                        <DataGrid Height="115" ItemsSource="{Binding Drives}" AutomationProperties.Name="Unidades locales">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Unidad" Binding="{Binding Name}" Width="*"/>
+                                <DataGridTextColumn Header="Tipo" Binding="{Binding Kind}" Width="*"/>
+                                <DataGridTextColumn Header="Total (bytes)" Binding="{Binding Total, StringFormat=N0}" Width="*"/>
+                                <DataGridTextColumn Header="Libres (bytes)" Binding="{Binding Free, StringFormat=N0}" Width="*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Text="Archivos de mayor tamaño" Style="{StaticResource OptimizerHeading}"/>
+                        <DataGrid Height="138" ItemsSource="{Binding LargeFiles}" SelectedItem="{Binding SelectedFile}" AutomationProperties.Name="Archivos de mayor tamaño">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Ubicación" Binding="{Binding Path}" Width="*" ElementStyle="{StaticResource ClippedTableText}"/>
+                                <DataGridTextColumn Header="Bytes" Binding="{Binding Bytes, StringFormat=N0}" Width="100"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <UniformGrid Columns="2">
+                            <StackPanel Margin="0,0,5,0">
+                                <TextBlock Text="Carpetas principales" Style="{StaticResource OptimizerHeading}"/>
+                                <DataGrid Height="135" ItemsSource="{Binding FolderRows}" AutomationProperties.Name="Tamaño por carpeta">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Carpeta" Binding="{Binding Name}" Width="*" ElementStyle="{StaticResource ClippedTableText}"/>
+                                        <DataGridTextColumn Header="Bytes" Binding="{Binding Bytes, StringFormat=N0}" Width="89"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                            <StackPanel Margin="5,0,0,0">
+                                <TextBlock Text="Categorías por extensión" Style="{StaticResource OptimizerHeading}"/>
+                                <DataGrid Height="135" ItemsSource="{Binding CategoryRows}" AutomationProperties.Name="Tamaño por extensión">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Extensión" Binding="{Binding Name}" Width="*"/>
+                                        <DataGridTextColumn Header="Bytes" Binding="{Binding Bytes, StringFormat=N0}" Width="89"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </UniformGrid>
+                        <TextBlock Text="Duplicados verificados" Style="{StaticResource OptimizerHeading}"/>
+                        <DataGrid Height="150" ItemsSource="{Binding DuplicateRows}" SelectedItem="{Binding SelectedDuplicate}" AutomationProperties.AutomationId="OptimizerDuplicateRows">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Ruta" Binding="{Binding Path}" Width="2*" ElementStyle="{StaticResource ClippedTableText}"/>
+                                <DataGridTextColumn Header="Bytes" Binding="{Binding Bytes, StringFormat=N0}" Width="90"/>
+                                <DataGridTextColumn Header="SHA-256" Binding="{Binding Sha256}" Width="*" ElementStyle="{StaticResource ClippedTableText}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Inicio automático" Style="{StaticResource OptimizerTab}" AutomationProperties.AutomationId="OptimizerStartup">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="Entradas de inicio de Windows" Style="{StaticResource OptimizerHeading}"/>
+                        <TextBlock Text="El impacto y el estado de habilitación se consultan en Configuración. Guardian solo admite cambios individuales y restaurables del registro del usuario." Style="{StaticResource Muted}"/>
+                        <WrapPanel>
+                            <Button Content="Consultar entradas" Command="{Binding RefreshStartupCommand}" AutomationProperties.AutomationId="OptimizerRefreshStartup"/>
+                            <Button Content="Comprobar firma" Command="{Binding VerifyStartupSignatureCommand}"/>
+                            <Button Content="Añadir retirada a la selección" Command="{Binding PlanStartupCommand}" AutomationProperties.AutomationId="OptimizerPlanStartup"/>
+                            <Button Content="Abrir inicio de Windows" Command="{Binding OpenSettingsCommand}" CommandParameter="Startup"/>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding StartupSignature}" Style="{StaticResource Muted}" Margin="0,5"/>
+                    </StackPanel>
+                    <DataGrid ItemsSource="{Binding StartupRows}" SelectedItem="{Binding SelectedStartup}" AutomationProperties.AutomationId="OptimizerStartupRows">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Nombre" Binding="{Binding Name}" Width="2*" ElementStyle="{StaticResource ClippedTableText}"/>
+                            <DataGridTextColumn Header="Editor declarado" Binding="{Binding Publisher, TargetNullValue=—}" Width="*" ElementStyle="{StaticResource ClippedTableText}"/>
+                            <DataGridTextColumn Header="Origen" Binding="{Binding Source}" Width="2*" ElementStyle="{StaticResource ClippedTableText}"/>
+                            <DataGridTextColumn Header="Comando registrado" Binding="{Binding Command}" Width="2*" ElementStyle="{StaticResource ClippedTableText}"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Aplicaciones instaladas" Style="{StaticResource OptimizerTab}" AutomationProperties.AutomationId="OptimizerInstalled">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="Inventario instalado" Style="{StaticResource OptimizerHeading}"/>
+                        <TextBlock Text="Tamaños y fechas dependen de lo que declaró cada instalador. Abre Configuración para usar el mecanismo de desinstalación de Windows." Style="{StaticResource Muted}"/>
+                        <WrapPanel Margin="0,0,0,7">
+                            <Button Content="Listar aplicaciones" Command="{Binding RefreshInstalledCommand}" AutomationProperties.AutomationId="OptimizerRefreshInstalled"/>
+                            <Button Content="Abrir aplicaciones de Windows" Command="{Binding OpenSettingsCommand}" CommandParameter="Apps"/>
+                        </WrapPanel>
+                    </StackPanel>
+                    <DataGrid ItemsSource="{Binding InstalledRows}" AutomationProperties.AutomationId="OptimizerInstalledRows">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Nombre" Binding="{Binding Name}" Width="2*" ElementStyle="{StaticResource ClippedTableText}"/>
+                            <DataGridTextColumn Header="Editor" Binding="{Binding Publisher, TargetNullValue=—}" Width="*" ElementStyle="{StaticResource ClippedTableText}"/>
+                            <DataGridTextColumn Header="Versión" Binding="{Binding Version, TargetNullValue=—}" Width="85"/>
+                            <DataGridTextColumn Header="Fecha informada" Binding="{Binding Installed, TargetNullValue=—}" Width="110"/>
+                            <DataGridTextColumn Header="Tamaño (bytes)" Binding="{Binding Size, StringFormat=N0, TargetNullValue=—}" Width="107"/>
+                            <DataGridTextColumn Header="Ubicación" Binding="{Binding Location, TargetNullValue=—}" Width="*" ElementStyle="{StaticResource ClippedTableText}"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Modo Gaming" Style="{StaticResource OptimizerTab}" AutomationProperties.AutomationId="OptimizerGaming">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="Modo Gaming" Style="{StaticResource OptimizerHeading}"/>
+                        <TextBlock Text="Selecciona el juego que quieres observar. Al activar el perfil, Guardian actualiza su panel con menor frecuencia y reduce sus transiciones. Selecciona en Memoria las aplicaciones que quieras cerrar."
+                                   Style="{StaticResource Muted}"/>
+                        <WrapPanel>
+                            <Button Content="Elegir juego" Command="{Binding ChooseTargetCommand}" CommandParameter="Gaming"/>
+                            <Button Content="Activar perfil Gaming" Command="{Binding SelectProfileCommand}" CommandParameter="Gaming" AutomationProperties.AutomationId="OptimizerActivateGaming"/>
+                            <Button Content="Volver al perfil normal" Command="{Binding SelectProfileCommand}" CommandParameter="Normal"/>
+                            <Button Content="Modo Juego de Windows" Command="{Binding OpenSettingsCommand}" CommandParameter="Game"/>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding Profile, StringFormat=Perfil activo · {0}}" Style="{StaticResource OptimizerHeading}"/>
+                        <TextBlock Text="{Binding GamingTarget}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource OptimizerWorkload}"/>
+                        <TextBlock Text="{Binding Report}" TextWrapping="Wrap" Margin="0,6"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Modo IA" Style="{StaticResource OptimizerTab}" AutomationProperties.AutomationId="OptimizerProductivity">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="Modo IA y productividad" Style="{StaticResource OptimizerHeading}"/>
+                        <TextBlock Text="Consulta los procesos Python y el ejecutable seleccionado. En Memoria puedes revisar otras aplicaciones que compitan por los recursos. Guardian no puede saber si un proceso está compilando o generando contenido."
+                                   Style="{StaticResource Muted}"/>
+                        <WrapPanel>
+                            <Button Content="Elegir aplicación" Command="{Binding ChooseTargetCommand}" CommandParameter="Productivity"/>
+                            <Button Content="Activar perfil IA" Command="{Binding SelectProfileCommand}" CommandParameter="IA y productividad" AutomationProperties.AutomationId="OptimizerActivateAi"/>
+                            <Button Content="Volver al perfil normal" Command="{Binding SelectProfileCommand}" CommandParameter="Normal"/>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding Profile, StringFormat=Perfil activo · {0}}" Style="{StaticResource OptimizerHeading}"/>
+                        <TextBlock Text="{Binding ProductivityTarget}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource OptimizerWorkload}"/>
+                        <TextBlock Text="{Binding Report}" TextWrapping="Wrap" Margin="0,6"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Salud del hardware" Style="{StaticResource OptimizerTab}" AutomationProperties.AutomationId="OptimizerHardware">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="Sensores del equipo" Style="{StaticResource OptimizerHeading}"/>
+                        <TextBlock Text="La temperatura, el estado de salud y el desgaste dependen del fabricante y de los permisos. Una zona ACPI no identifica por sí sola la temperatura del procesador."
+                                   Style="{StaticResource Muted}"/>
+                        <Button Content="Consultar salud del hardware" HorizontalAlignment="Left" Command="{Binding RefreshHardwareCommand}" AutomationProperties.AutomationId="OptimizerRefreshHardware"/>
+                        <DataGrid ItemsSource="{Binding HardwareRows}" Height="150" Margin="0,7,0,0" AutomationProperties.Name="Salud y temperaturas disponibles">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Origen" Binding="{Binding Sensor}" Width="*" ElementStyle="{StaticResource ClippedTableText}"/>
+                                <DataGridTextColumn Header="Dispositivo" Binding="{Binding Device}" Width="*" ElementStyle="{StaticResource ClippedTableText}"/>
+                                <DataGridTextColumn Header="Estado" Binding="{Binding Detail}" Width="2*" ElementStyle="{StaticResource ClippedTableText}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Text="CPU por procesador lógico" Style="{StaticResource OptimizerHeading}"/>
+                        <DataGrid ItemsSource="{Binding Processors}" Height="140" AutomationProperties.Name="Actividad y frecuencia por procesador lógico">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Grupo y procesador" Binding="{Binding Name}" Width="*"/>
+                                <DataGridTextColumn Header="CPU %" Binding="{Binding Usage, StringFormat=N1, TargetNullValue=—}" Width="*"/>
+                                <DataGridTextColumn Header="Frecuencia MHz" Binding="{Binding Frequency, StringFormat=N0, TargetNullValue=—}" Width="*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <UniformGrid Columns="2">
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="GPU · 0–100 %" Style="{StaticResource OptimizerHeading}"/>
+                                    <ui:TrendChart Height="68" Values="{Binding GpuTrend}" LineBrush="{DynamicResource AccentBrush}" GridBrush="{DynamicResource StrokeBrush}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Actividad de discos · 0–100 %" Style="{StaticResource OptimizerHeading}"/>
+                                    <ui:TrendChart Height="68" Values="{Binding DiskTrend}" LineBrush="{DynamicResource GreenBrush}" GridBrush="{DynamicResource StrokeBrush}"/>
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Historial" Style="{StaticResource OptimizerTab}" AutomationProperties.AutomationId="OptimizerHistory">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="Historial local de optimizaciones" Style="{StaticResource OptimizerHeading}"/>
+                        <TextBlock Text="Una acción preparada tras un cierre inesperado se puede revisar. La restauración conserva cualquier valor o archivo que ya exista." Style="{StaticResource Muted}"/>
+                        <WrapPanel Margin="0,0,0,7">
+                            <Button Content="Actualizar historial" Command="{Binding RefreshHistoryCommand}"/>
+                            <Button Content="Restaurar selección" Command="{Binding RestoreCommand}" AutomationProperties.AutomationId="OptimizerRestore"/>
+                            <Button Content="Eliminar temporal apartado…" Command="{Binding PurgeCommand}" AutomationProperties.AutomationId="OptimizerPurge"/>
+                        </WrapPanel>
+                    </StackPanel>
+                    <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                        <TextBlock Text="{Binding SelectedRecord.Motive}" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding SelectedRecord.Before}" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding SelectedRecord.After}" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding SelectedRecord.Result}" TextWrapping="Wrap" AutomationProperties.AutomationId="OptimizerActionResult"/>
+                    </StackPanel>
+                    <DataGrid ItemsSource="{Binding History}" SelectedItem="{Binding SelectedRecord}" AutomationProperties.AutomationId="OptimizerHistoryRows">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Fecha local" Binding="{Binding Date.LocalDateTime, StringFormat=g}" Width="140"/>
+                            <DataGridTextColumn Header="Acción" Binding="{Binding Action}" Width="*" ElementStyle="{StaticResource ClippedTableText}"/>
+                            <DataGridTextColumn Header="Resultado" Binding="{Binding Result}" Width="2*" ElementStyle="{StaticResource ClippedTableText}"/>
+                            <DataGridCheckBoxColumn Header="Restaurable" Binding="{Binding AvailableToRestore, Mode=OneWay}" Width="104"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</UserControl>

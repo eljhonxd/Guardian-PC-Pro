@@ -45,6 +45,7 @@ jobs:
           path: |
             docs/PHASE_6_AUDIT.md
             docs/CLOUD_AUDIT_RESULTS.md
+            docs/OPTIMIZER.md
             docs/PRIVACY_CLOUD_AUDIT.md
             docs/PHASE_5_AUDIT.md
             docs/DIAGNOSTICS.md

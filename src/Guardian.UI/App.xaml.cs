@@ -64,6 +64,7 @@ public partial class App : Application
             .AddSingleton<AdvancedEventSources>()
             .AddSingleton<SelfPerformance>()
             .AddSingleton<BackgroundInventory>()
+            .AddSingleton(new OptimizerViewModel(data))
             .AddSingleton<MainViewModel>()
             .AddSingleton<MainWindow>()
             .BuildServiceProvider();

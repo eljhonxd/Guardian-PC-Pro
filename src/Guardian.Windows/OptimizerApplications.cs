@@ -1,0 +1,244 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Security;
+using System.Security.Principal;
+using Guardian.Core;
+using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
+
+namespace Guardian.Windows;
+
+public sealed record OptimizerProcess(int Pid, string Name, DateTime? Started, string? Path, long? PrivateBytes,
+    double? CpuPercent, double? GrowthMiB, bool CanClose);
+public sealed record InstalledOptimizerApp(string Name, string? Publisher, string? Version, string? Installed,
+    string? Location, long? Size);
+public sealed record StartupChange(string Name, string Command, RegistryValueKind Kind);
+public sealed record OptimizerStartup(string Name, string Source, string Command, string? Publisher, StartupChange? Change);
+
+public sealed class OptimizerApplications
+{
+    private const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private readonly string programs = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs");
+    private readonly Dictionary<(int, DateTime), ProcessHistory> previous = [];
+
+    public IReadOnlyList<OptimizerProcess> ReadProcesses(CancellationToken token)
+    {
+        var found = new List<OptimizerProcess>();
+        var seen = new HashSet<(int, DateTime)>();
+        long timestamp = Stopwatch.GetTimestamp();
+        var processes = Process.GetProcesses();
+        using var identity = WindowsIdentity.GetCurrent();
+        try
+        {
+            foreach (var process in processes)
+            {
+                token.ThrowIfCancellationRequested();
+                try
+                {
+                    DateTime started = process.StartTime.ToUniversalTime();
+                    var key = (process.Id, started);
+                    long bytes = process.PrivateMemorySize64;
+                    double total = process.TotalProcessorTime.TotalSeconds;
+                    if (!previous.TryGetValue(key, out var history))
+                        previous[key] = history = new();
+                    var (cpu, growth) = history.Add(timestamp, total, bytes);
+                    seen.Add(key);
+                    string? path = TryImage(process);
+                    bool canClose = CanClose(process, path) && IsCurrentUser(process, identity.User);
+                    found.Add(new(process.Id, process.ProcessName, started, path, bytes, cpu, growth, canClose));
+                }
+                catch (Exception error) when (error is Win32Exception or InvalidOperationException or UnauthorizedAccessException)
+                {
+                    // Exited or protected. Windows may still expose the name and PID.
+                    try { found.Add(new(process.Id, process.ProcessName, null, null, null, null, null, false)); }
+                    catch (Exception inner) when (inner is Win32Exception or InvalidOperationException) { }
+                }
+            }
+        }
+        finally
+        {
+            foreach (var process in processes) process.Dispose();
+        }
+        foreach (var key in previous.Keys.Where(k => !seen.Contains(k)).ToArray()) previous.Remove(key);
+        return found.OrderByDescending(p => p.PrivateBytes).ToArray();
+    }
+
+    public static bool RequestClose(OptimizerProcess request)
+    {
+        if (!request.CanClose || request.Started is null || request.Path is null) return false;
+        try
+        {
+            using var process = Process.GetProcessById(request.Pid);
+            using var identity = WindowsIdentity.GetCurrent();
+            if (!IsCurrentUser(process, identity.User) || process.StartTime.ToUniversalTime() != request.Started ||
+                !string.Equals(TryImage(process), request.Path, StringComparison.OrdinalIgnoreCase) ||
+                !CanClose(process, request.Path)) return false;
+            return process.CloseMainWindow();
+        }
+        catch (Exception error) when (error is Win32Exception or InvalidOperationException or ArgumentException) { return false; }
+    }
+
+    private static string? TryImage(Process process)
+    {
+        try { return process.MainModule?.FileName; }
+        catch (Exception error) when (error is Win32Exception or InvalidOperationException) { return null; }
+    }
+
+    private static bool IsCurrentUser(Process process, SecurityIdentifier? expected)
+    {
+        if (expected is null || !OpenProcessToken(process.SafeHandle, 8, out var token)) return false;
+        using (token)
+        using (var identity = new WindowsIdentity(token.DangerousGetHandle()))
+            return identity.User is { } user && expected.Equals(user);
+    }
+
+    private static bool CanClose(Process process, string? path) =>
+        process.Id != Environment.ProcessId && process.SessionId > 0 && process.MainWindowHandle != 0 &&
+        IsOrdinaryExecutable(path);
+
+    private static bool IsOrdinaryExecutable(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) ||
+            !Path.GetExtension(path).Equals(".exe", StringComparison.OrdinalIgnoreCase)) return false;
+        string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        if (path.StartsWith(windows + "\\", StringComparison.OrdinalIgnoreCase)) return false;
+        try
+        {
+            LocalPathGuard.ValidateExisting(path);
+            var version = FileVersionInfo.GetVersionInfo(path);
+            string description = string.Join(" ", path, version.CompanyName, version.ProductName, version.FileDescription);
+            return !new[] { "guardian", "microsoft defender", "msmpeng", "kaspersky", "security", "antivirus",
+                "anti-virus", "antimalware", "firewall", "crowdstrike", "sentinelone", "sophos", "eset",
+                "bitdefender", "avast", "malwarebytes", "norton", "mcafee", "trend micro" }
+                .Any(name => description.Contains(name, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException) { return false; }
+    }
+
+    public IReadOnlyList<OptimizerStartup> ReadStartup()
+    {
+        var inventory = new SystemInventory().ReadStartup().Data;
+        var result = new List<OptimizerStartup>();
+        using var hkcu = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
+        using var key = hkcu.OpenSubKey(Run);
+        foreach (var entry in inventory)
+        {
+            string? path = StartupExecutable(entry.Command);
+            StartupChange? change = null;
+            string? publisher = null;
+            if (path is not null && IsOrdinaryExecutable(path))
+            {
+                publisher = FileVersionInfo.GetVersionInfo(path).CompanyName;
+                if (entry.Source == "CurrentUser · Registry64 · Run" && key is not null &&
+                    path.StartsWith(programs + "\\", StringComparison.OrdinalIgnoreCase) &&
+                    key.GetValue(entry.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string current &&
+                    current == entry.Command)
+                {
+                    var kind = key.GetValueKind(entry.Name);
+                    if (kind is RegistryValueKind.String or RegistryValueKind.ExpandString)
+                        change = new(entry.Name, current, kind);
+                }
+            }
+            result.Add(new(entry.Name, entry.Source, entry.Command, publisher, change));
+        }
+        return result;
+    }
+
+    public static string? StartupExecutable(string command)
+    {
+        string value = command.TrimStart();
+        int end = value.StartsWith('"') ? value.IndexOf('"', 1) : value.IndexOf(' ');
+        string path = end < 0 ? value : value[..end];
+        path = path.TrimStart('"');
+        return Path.IsPathFullyQualified(path) && Path.GetExtension(path).Equals(".exe", StringComparison.OrdinalIgnoreCase)
+            ? path : null;
+    }
+
+    public void ChangeStartup(StartupChange target, bool restore)
+    {
+        if (target.Kind is not (RegistryValueKind.String or RegistryValueKind.ExpandString) ||
+            target.Name.Length is < 1 or > 512 || StartupExecutable(target.Command) is not { } path ||
+            !path.StartsWith(programs + "\\", StringComparison.OrdinalIgnoreCase) || !IsOrdinaryExecutable(path))
+            throw new InvalidOperationException("La entrada queda fuera del ámbito administrado por Guardian.");
+        using var hkcu = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
+        using var key = hkcu.OpenSubKey(Run, writable: true) ??
+            throw new InvalidOperationException("Windows no ofrece la clave de inicio del usuario.");
+        var current = key.GetValue(target.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+        if (restore)
+        {
+            if (current is not null)
+                throw new InvalidOperationException("Ya existe una entrada con ese nombre. Se conservó el valor actual.");
+            key.SetValue(target.Name, target.Command, target.Kind);
+        }
+        else
+        {
+            if (current is not string value || value != target.Command || key.GetValueKind(target.Name) != target.Kind)
+                throw new InvalidOperationException("La entrada cambió. Actualiza el inventario y vuelve a revisarla.");
+            key.DeleteValue(target.Name, throwOnMissingValue: true);
+        }
+    }
+
+    public static IReadOnlyList<InstalledOptimizerApp> ReadInstalled(CancellationToken token)
+    {
+        List<InstalledOptimizerApp> apps = [];
+        foreach (var (hive, view) in new[] { (RegistryHive.CurrentUser, RegistryView.Registry64),
+            (RegistryHive.LocalMachine, RegistryView.Registry64), (RegistryHive.LocalMachine, RegistryView.Registry32) })
+        {
+            try
+            {
+                using var root = RegistryKey.OpenBaseKey(hive, view);
+                using var uninstall = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall");
+                if (uninstall is null) continue;
+                foreach (string name in uninstall.GetSubKeyNames().Take(5_000))
+                {
+                    token.ThrowIfCancellationRequested();
+                    try
+                    {
+                        using var app = uninstall.OpenSubKey(name);
+                        if (app is null || app.GetValue("SystemComponent") is 1 ||
+                            app.GetValue("DisplayName") is not string label || string.IsNullOrWhiteSpace(label)) continue;
+                        apps.Add(new(label, app.GetValue("Publisher") as string, app.GetValue("DisplayVersion") as string,
+                            app.GetValue("InstallDate") as string, app.GetValue("InstallLocation") as string,
+                            app.GetValue("EstimatedSize") is int size && size >= 0 ? size * 1024L : null));
+                    }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException) { }
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException) { }
+        }
+        return apps.Distinct().OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+    }
+
+    [DllImport("advapi32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool OpenProcessToken(SafeProcessHandle process, uint access, out SafeAccessTokenHandle token);
+
+    private sealed class ProcessHistory
+    {
+        private readonly Queue<(long Time, double Cpu, long Bytes)> samples = new();
+
+        public (double? Cpu, double? Growth) Add(long stamp, double cpu, long bytes)
+        {
+            double? usage = null;
+            if (samples.LastOrDefault() is var last && last.Time > 0)
+            {
+                double seconds = Stopwatch.GetElapsedTime(last.Time, stamp).TotalSeconds;
+                if (seconds is >= 1 and <= 35 && cpu >= last.Cpu)
+                    usage = Math.Clamp(100 * (cpu - last.Cpu) / (seconds * Environment.ProcessorCount), 0, 100);
+            }
+            if (samples.TryPeek(out var first) && Stopwatch.GetElapsedTime(first.Time, stamp).TotalSeconds > 150)
+                samples.Clear();
+            samples.Enqueue((stamp, cpu, bytes));
+            if (samples.Count > 12) samples.Dequeue();
+            var items = samples.ToArray();
+            double? growth = items.Length >= 5 &&
+                Stopwatch.GetElapsedTime(items[0].Time, stamp).TotalSeconds >= 20 &&
+                bytes - items[0].Bytes >= 64 * 1024 * 1024 &&
+                items.Zip(items.Skip(1)).All(p => p.First.Bytes <= p.Second.Bytes)
+                ? (bytes - items[0].Bytes) / (1024d * 1024) : null;
+            return (usage, growth);
+        }
+    }
+}

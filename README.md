@@ -42,3 +42,7 @@ Linux admite compilación cruzada mediante `EnableWindowsTargeting`. La ejecuci�
 - [Diagnóstico local](docs/DIAGNOSTICS.md), [auditoría 0.5.0](docs/PHASE_5_AUDIT.md) y [requisitos para 1.0](docs/REQUIREMENTS_1_0.md)
 
 - [Auditoría 0.6.0](docs/PHASE_6_AUDIT.md) y [guía visual de pruebas de escritorio](docs/WINDOWS_DESKTOP_GUIDE.html)
+
+## Guardian Optimizer
+
+Abre **Optimización** para consultar recursos, analizar carpetas propias y revisar cambios antes de confirmarlos. [Uso, fuentes y límites](docs/OPTIMIZER.md)

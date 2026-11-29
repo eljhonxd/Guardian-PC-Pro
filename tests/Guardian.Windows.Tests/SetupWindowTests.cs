@@ -44,7 +44,7 @@ public sealed class SetupWindowTests
                 using var model = new MainViewModel(store, monitor, folders, new WindowsEventSources(), new SystemInventory(),
                     new FolderAudit(), new RemoteSessions(), new ApplicationFirewall(), new KernelActivity(), sources,
                     new SelfPerformance(), new BackgroundInventory());
-                var main = new MainWindow(model);
+                var main = new MainWindow(model, new OptimizerViewModel(Path.GetTempPath()));
                 var navigation = Assert.IsType<TabControl>(main.FindName("Navigation"));
                 navigation.ApplyTemplate();
                 Assert.IsType<ContentPresenter>(navigation.Template.FindName("PART_SelectedContentHost", navigation));

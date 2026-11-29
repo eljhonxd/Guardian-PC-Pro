@@ -10,16 +10,19 @@ namespace Guardian.UI;
 public partial class MainWindow : Window
 {
     private readonly MainViewModel model;
+    private readonly OptimizerViewModel optimizer;
     private readonly Forms.NotifyIcon tray;
     private readonly System.Drawing.Icon icon;
     private bool finishing;
     private bool allowClose;
 
-    public MainWindow(MainViewModel model)
+    public MainWindow(MainViewModel model, OptimizerViewModel optimizer)
     {
         this.model = model;
+        this.optimizer = optimizer;
         DataContext = model;
         InitializeComponent();
+        OptimizerPanel.DataContext = optimizer;
 
         using var resource = Application.GetResourceStream(new Uri("/GuardianPCPro;component/Assets/Guardian.ico", UriKind.Relative)).Stream;
         using var original = new System.Drawing.Icon(resource, 32, 32);
@@ -89,13 +92,19 @@ public partial class MainWindow : Window
 
     private void ApplyBackdrop() => WindowBackdrop.Apply(this, model.LightTheme, model.SystemBackdrop);
 
-    private void UpdatePresentation() => model.SetPresentationActive(IsVisible && WindowState != WindowState.Minimized);
+    private void UpdatePresentation()
+    {
+        bool visible = IsVisible && WindowState != WindowState.Minimized;
+        model.SetPresentationActive(visible);
+        optimizer.SetPresentation(visible && ReferenceEquals(Navigation?.SelectedContent, OptimizerPanel) && OptimizerPanel is not null);
+    }
 
     private void SwitchSection(object sender, SelectionChangedEventArgs e)
     {
         if (!ReferenceEquals(e.Source, Navigation)) return;
         model.SetPresentationSection((Navigation.SelectedItem as TabItem)?.Header as string);
-        if (model.ReduceMotion || !IsVisible || WindowState == WindowState.Minimized ||
+        UpdatePresentation();
+        if (model.ReduceMotion || optimizer.QuietPresentation || !IsVisible || WindowState == WindowState.Minimized ||
             Navigation.SelectedContent is not UIElement content) return;
         content.BeginAnimation(OpacityProperty, new DoubleAnimation(0.8, 1, TimeSpan.FromMilliseconds(140))
         {
@@ -155,7 +164,7 @@ public partial class MainWindow : Window
         IsEnabled = false;
         try
         {
-            await model.ShutdownAsync();
+            await Task.WhenAll(model.ShutdownAsync(), optimizer.ShutdownAsync());
         }
         catch (Exception error)
         {

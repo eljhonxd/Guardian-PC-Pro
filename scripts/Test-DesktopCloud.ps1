@@ -4,6 +4,7 @@
     [ValidateRange(20,20700)][int]$StabilitySeconds = 900,
     [switch]$MixedStability,
     [switch]$NotificationProbe,
+    [switch]$Optimizer,
     [switch]$SkipInteractions
 )
 $ErrorActionPreference = 'Stop'
@@ -181,8 +182,8 @@ function Confirm-Dialog([IntPtr]$Handle, [string[]]$Names) {
     [GuardianDesktopNative]::AcceptDialog($Handle, $script:appProcess.Id)
 }
 
-function Choose-Folder([string]$Path) {
-    Press-UiButton $script:main 'Seleccionar carpeta'
+function Choose-Folder([string]$Path, [string]$Button = 'Seleccionar carpeta') {
+    Press-UiButton $script:main $Button
     $handle = Wait-Until { Window-DialogHandle $script:mainHandle } 'El selector de carpetas de Windows no apareció.'
     try {
         # Navigate to the directory before using Select Folder, as in Explorer.
@@ -339,6 +340,10 @@ try {
         [GuardianDesktopNative]::Show($script:mainHandle, 3)
         Focus-Window $script:mainHandle
         [void](Assert-Visible $script:main 'Pausar' $controlType::Button)
+        if ($Optimizer -and $SkipInteractions) {
+            Open-Section 'Optimización'
+            [void](Assert-Visible $script:main 'Guardian Optimizer' $controlType::Text)
+        }
         if (-not $SkipInteractions) {
             Run-Case 'Panel principal y captura de tema oscuro' {
                 Open-Section 'Panel principal'
@@ -490,6 +495,10 @@ try {
         if (-not $SkipInteractions -and (Test-Path (Join-Path $PSScriptRoot 'Invoke-DesktopAudit.ps1'))) {
             . (Join-Path $PSScriptRoot 'Invoke-DesktopAudit.ps1')
             Invoke-ExtraDesktopAudit
+            if ($Optimizer) {
+                . (Join-Path $PSScriptRoot 'Invoke-OptimizerDesktop.ps1')
+                Invoke-OptimizerDesktop
+            }
         }
         if ($NotificationProbe) {
             . (Join-Path $PSScriptRoot 'Test-NativeNotification.ps1')
