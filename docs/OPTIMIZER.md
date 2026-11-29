@@ -60,7 +60,7 @@ Los porcentajes de CPU se calculan sobre los cuatro procesadores lógicos del ru
 
 ## Fase 2 · Limpieza, diagnóstico y perfiles
 
-En **Limpieza**, usa **Obtener vista previa**. Al seleccionar una categoría, Guardian indica los bytes visibles, la ubicación, el motivo y el riesgo. **Revisar selección en Windows…** solicita permiso para abrir las recomendaciones de almacenamiento. Windows presenta sus propios tamaños y exige que elijas y confirmes allí lo que quieres limpiar. Esa revisión nunca preselecciona Descargas ni otras categorías de tus archivos. Para los temporales propios de Guardian se conserva el flujo independiente de selección, confirmación, restauración y purga.
+En **Limpieza**, usa **Obtener vista previa**. Al seleccionar una categoría, Guardian indica los bytes visibles, la ubicación, el motivo y el riesgo. **Revisar selección en Windows…** solicita permiso para abrir las recomendaciones de almacenamiento. Windows presenta sus propios tamaños. Allí puedes revisar y confirmar la selección. Guardian abre Configuración sin seleccionar categorías. Para los temporales propios de Guardian se conserva el flujo independiente de selección, confirmación, restauración y purga.
 
 | Categoría de consulta | Qué mide Guardian | Qué puede faltar |
 | --- | --- | --- |
@@ -94,3 +94,20 @@ Al abandonar Optimizer o minimizar, se pausa su temporizador. Si no se reabre en
 El flujo de la rama ejecuta las comprobaciones de escritorio previas y tres casos nuevos. La comparación usa dos sesiones de 20 minutos, con el commit base y la fase 2. Ambas recorren Optimizer abierto, otra sección visible, aplicación minimizada y análisis repetidos de los mismos archivos sintéticos. La base abrió el selector de carpetas. La fase 2 usa el campo de ruta de la interfaz y comprueba que se complete cada nuevo análisis. Las series se toman en máquinas virtuales distintas y muestran las diferencias observadas. La variación del runner y la diferencia en los controles de inicio del análisis impiden atribuir los cambios al código.
 
 La temperatura por núcleo del Intel Core i5-12400F, la compatibilidad con juegos y antitrampas, las cifras de FPS y la cobertura real de la RTX 5070 Ti, DDR5 y el Samsung 990 Pro necesitan pruebas en Windows 11 físico. Guardian emplea servicios y métricas documentados y deja la configuración de hardware en manos de Windows y del fabricante.
+
+### Resultados verificados de la fase 2
+
+En `be5a842`, Windows aprobó 96 pruebas automatizadas y 50 comprobaciones en un escritorio Windows Server 2025. Linux aprobó 70 pruebas portables. La sesión gráfica se ejecutó a 1024 × 768 y dejó 16 capturas de Optimizer. Se comprobaron los tamaños de archivos sintéticos, la negativa a la revisión de Windows, los límites de las rutas para el análisis, la separación de las listas Gaming e IA y el cierre normal de una aplicación opcional después de confirmar. [Capturas y registro gráfico](https://github.com/eljhonxd/Guardian-PC-Pro/actions/runs/46226531644/artifacts/15295889651) · [Resultados TRX](https://github.com/eljhonxd/Guardian-PC-Pro/actions/runs/46226531649/artifacts/15295379186)
+
+GitHub Actions publicó y verificó `GuardianPCPro-Setup-x64.exe`, `GuardianPCPro-Portable-x64.zip` y `SHA256SUMS.txt`. Los paquetes de prueba siguen el proceso de instalación y actualización local del proyecto. [Descargar distribución y hashes](https://github.com/eljhonxd/Guardian-PC-Pro/actions/runs/46226531649/artifacts/15295558762)
+
+La sesión de estabilidad del candidato completó 1 200,004 segundos y respondió en las 121 muestras. Ejecutó cinco análisis de 64 archivos sintéticos de 2 MiB. Abrió la ventana en 1 866 ms, cerró en 79 ms con código 0 y la consulta de errores de aplicación quedó vacía. SQLite se mantuvo en 69 632 bytes durante la sesión. [Capturas, métricas y registro de la sesión](https://github.com/eljhonxd/Guardian-PC-Pro/actions/runs/46226531644/artifacts/15296846709)
+
+| Escenario | RAM media base → fase 2 (MiB) | CPU media base → fase 2 (% del equipo) |
+| --- | ---: | ---: |
+| Optimizer abierto | 230,28 → 167,51 | 1,395 → 1,007 |
+| Otra sección visible | 154,88 → 97,34 | 0,199 → 0,149 |
+| Ventana minimizada | 73,38 → 60,55 | 0,104 → 0,097 |
+| Análisis repetidos | 213,23 → 119,03 | 0,692 → 0,401 |
+
+Estos valores corresponden a todo el proceso de Guardian. Cada versión tiene una sola sesión válida en una máquina virtual distinta. En la fase de análisis, la base utilizó el selector nativo y el candidato utilizó la entrada de ruta. Las diferencias observadas no establecen un efecto causal. La descarga incluye ambos CSV originales, las gráficas temporales y la comparación por escenario. [Gráficas comparativas de las dos sesiones](https://github.com/eljhonxd/Guardian-PC-Pro/actions/runs/46226531644/artifacts/15297245850)
