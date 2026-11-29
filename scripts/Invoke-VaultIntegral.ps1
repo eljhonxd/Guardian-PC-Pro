@@ -267,10 +267,8 @@ function Invoke-VaultOleDrag {
         $source = [GuardianDesktopNative]::ShowFileDropFixture($file)
         Focus-Window $source
         $window = $elementType::FromHandle($source)
-        $button = Assert-Visible $window 'Arrastrar archivo sintético' $controlType::Button
-        $point = New-Object Windows.Point
-        if (-not $button.TryGetClickablePoint([ref]$point)) { throw 'El origen OLE no expuso un punto de arrastre.' }
-        [GuardianDesktopNative]::DragFile($source, [int]$point.X, [int]$point.Y,
+        $point = [GuardianDesktopNative]::ClientCenter($source)
+        [GuardianDesktopNative]::DragFile($source, $point[0], $point[1],
             $script:mainHandle, [int]($bounds.Left + $bounds.Width / 2), [int]($bounds.Top + $bounds.Height / 2))
         [void](Wait-Until { $window.Current.Name -like '*: Copy' } 'El destino no aceptó la copia OLE.')
         [void](Wait-Until { Find-Cell $script:main $name } 'Guardian no mostró el archivo recibido por OLE.')

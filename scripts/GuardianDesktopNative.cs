@@ -161,6 +161,18 @@ public static class GuardianDesktopNative
     [StructLayout(LayoutKind.Sequential)]
     private struct NativePoint { public int X, Y; }
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(NativePoint point);
+    [DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr window, ref NativePoint point);
+
+    public static int[] ClientCenter(IntPtr window)
+    {
+        Rect client;
+        if (!GetClientRect(window, out client))
+            throw new InvalidOperationException("El origen OLE no tiene área cliente.");
+        var point = new NativePoint { X = (client.Left + client.Right) / 2, Y = (client.Top + client.Bottom) / 2 };
+        if (!ClientToScreen(window, ref point))
+            throw new InvalidOperationException("No se pudo localizar el origen OLE.");
+        return new[] { point.X, point.Y };
+    }
 
     private static uint ProcessAt(int x, int y)
     {
