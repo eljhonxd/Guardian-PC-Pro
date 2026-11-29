@@ -13,6 +13,16 @@
 }
 
 function Invoke-OptimizerPhase2 {
+    Run-Case 'Optimizer fase 2 abre y confirma dos veces el selector del ensayo de estabilidad' {
+        Open-Section 'Optimización'
+        Open-OptimizerTab 'OptimizerStorage'
+        $folder = Join-Path $env:RUNNER_TEMP 'GuardianOptimizer-Storage'
+        for ($index = 0; $index -lt 2; $index++) {
+            Select-BenchmarkFolder $folder
+            Assert-OptimizerStatus 'Examinadas 3 entradas.'
+        }
+        'El selector aceptó dos veces la ruta sintética mediante sus controles de accesibilidad.'
+    }
     Run-Case 'Optimizer fase 2 muestra las estimaciones de limpieza y respeta la negativa' {
         Open-Section 'Optimización'
         Open-OptimizerTab 'OptimizerCleanup'

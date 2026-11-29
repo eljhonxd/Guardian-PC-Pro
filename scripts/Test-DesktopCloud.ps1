@@ -204,6 +204,37 @@ function Choose-Folder([string]$Path, [string]$Button = 'Seleccionar carpeta') {
     }
 }
 
+function Select-BenchmarkFolder([string]$Path) {
+    $title = 'Selecciona una carpeta propia para analizar'
+    Focus-Window $script:mainHandle
+    Press-UiButton $script:main 'Elegir carpeta y analizar'
+    $handle = Wait-Until {
+        $owned = [GuardianDesktopNative]::OwnedFolderDialog($script:appProcess.Id, $script:mainHandle, $title)
+        if ($owned -ne [IntPtr]::Zero) { $owned }
+    } 'Guardian no mostró el selector de carpetas esperado.'
+    try {
+        $dialog = $elementType::FromHandle($handle)
+        $field = Wait-Until {
+            $edit = Find-Control $dialog '' $controlType::Edit '1001' -Visible
+            if ($edit) { $edit; return }
+            $container = Find-Control $dialog '' $null '1148' -Visible
+            if ($container) { Find-Control $container '' $controlType::Edit -Visible }
+        } 'El selector no expuso el campo de nombre de carpeta.'
+        $pattern = $field.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+        $pattern.SetValue($Path)
+        if ($pattern.Current.Value -ne $Path) { throw 'El selector no reflejó la ruta de prueba.' }
+        [GuardianDesktopNative]::PressOwnedFolderButton($handle, $script:mainHandle, $script:appProcess.Id, $title, 1)
+        [void](Wait-Until {
+            [GuardianDesktopNative]::OwnedFolderDialog($script:appProcess.Id, $script:mainHandle, $title) -eq [IntPtr]::Zero
+        } 'Windows no confirmó el selector después de recibir la ruta de prueba.')
+    }
+    finally {
+        if ([GuardianDesktopNative]::OwnedFolderDialog($script:appProcess.Id, $script:mainHandle, $title) -eq $handle) {
+            [GuardianDesktopNative]::Close($handle)
+        }
+    }
+}
+
 function Select-GridRow($Cell) {
     $walker = [Windows.Automation.TreeWalker]::RawViewWalker
     $row = $Cell
@@ -257,10 +288,11 @@ function Observe-Stability([int]$Duration) {
                 $nextScan = $seconds
             }
             if ($phase -eq 'analisis-repetidos' -and $seconds -ge $nextScan -and $seconds + 20 -lt $Duration) {
-                Choose-Folder $script:benchmarkFolder 'Elegir carpeta y analizar'
+                Select-BenchmarkFolder $script:benchmarkFolder
                 $field = Wait-Until {
                     $control = Find-Control $script:main '' $controlType::Text 'OptimizerStatus' -Visible
-                    if ($control -and $control.Current.Name -like 'Examinadas 64 entradas.*') { $control }
+                    if ($control -and $control.Current.Name -like 'Examinadas 64 entradas.*' -and
+                        (Find-Cell $script:main 'GuardianOptimizer-Benchmark')) { $control }
                 } 'No terminó el análisis sintético de 64 archivos.' 35
                 $scans++
                 if ($scans -eq 1) { [void](Save-Png $script:main 'rendimiento-optimizer-analisis') }
@@ -281,6 +313,8 @@ function Observe-Stability([int]$Duration) {
                 $phase = 'visible-pausada'
             }
         }
+        $seconds = $meter.Elapsed.TotalSeconds
+        $script:appProcess.Refresh()
         $cpu = $script:appProcess.TotalProcessorTime.TotalSeconds
         $io = [GuardianDesktopNative]::ReadProcessIo($script:appProcess.Handle)
         $db = Get-Item -LiteralPath (Join-Path $dataDirectory 'guardian.db') -ErrorAction SilentlyContinue
