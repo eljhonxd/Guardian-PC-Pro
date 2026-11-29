@@ -85,9 +85,9 @@
                         <TextBlock Text="Importar copias" Style="{StaticResource Title}"/>
                         <TextBlock Text="Selecciona únicamente archivos y carpetas propios. Guardian verifica cada copia mediante SHA-256 y conserva el original."
                                    Style="{StaticResource Muted}"/>
-                        <Border AllowDrop="True" Drop="DropFiles" DragOver="DragFiles" Background="{DynamicResource SurfaceBrush}"
+                        <Border AllowDrop="True" AutomationProperties.AutomationId="VaultDropZone" Drop="DropFiles" DragOver="DragFiles" Background="{DynamicResource SurfaceBrush}"
                                 BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" CornerRadius="12" Padding="18">
-                            <TextBlock Text="Arrastra aquí archivos o carpetas propias" TextWrapping="Wrap" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Arrastra aquí archivos o carpetas propias" AutomationProperties.AutomationId="VaultDropLabel" TextWrapping="Wrap" HorizontalAlignment="Center"/>
                         </Border>
                         <WrapPanel Margin="0,10,0,7">
                             <Button Content="Elegir archivos…" Click="PickFiles" IsEnabled="{Binding Unlocked}" AutomationProperties.AutomationId="VaultPickFiles"/>

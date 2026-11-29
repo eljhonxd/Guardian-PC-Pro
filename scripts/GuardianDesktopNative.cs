@@ -120,6 +120,33 @@ public static class GuardianDesktopNative
             throw new InvalidOperationException("Windows no pudo pulsar la celda visible.");
     }
 
+    public static void DragFile(IntPtr source, int fromX, int fromY, IntPtr destination, int toX, int toY)
+    {
+        Rect a, b;
+        if (!IsForeground(source) || !GetWindowRect(source, out a) || !GetWindowRect(destination, out b) ||
+            fromX < a.Left || fromX >= a.Right || fromY < a.Top || fromY >= a.Bottom ||
+            toX < b.Left || toX >= b.Right || toY < b.Top || toY >= b.Bottom ||
+            (toX >= a.Left && toX < a.Right && toY >= a.Top && toY < a.Bottom))
+            throw new InvalidOperationException("El origen o el destino no está visible.");
+        if (!SetCursorPos(fromX, fromY))
+            throw new InvalidOperationException("Windows no pudo colocar el puntero.");
+        var down = new[] { new Input { Mouse = new MouseInput { Flags = 2 } } };
+        var up = new[] { new Input { Mouse = new MouseInput { Flags = 4 } } };
+        if (SendInput(1, down, Marshal.SizeOf(typeof(Input))) != 1)
+            throw new InvalidOperationException("Windows no pudo iniciar el arrastre.");
+        try
+        {
+            System.Threading.Thread.Sleep(150);
+            for (int step = 1; step <= 16; step++)
+            {
+                SetCursorPos(fromX + (toX - fromX) * step / 16, fromY + (toY - fromY) * step / 16);
+                System.Threading.Thread.Sleep(36);
+            }
+            System.Threading.Thread.Sleep(150);
+        }
+        finally { SendInput(1, up, Marshal.SizeOf(typeof(Input))); }
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct IoCounters
     {

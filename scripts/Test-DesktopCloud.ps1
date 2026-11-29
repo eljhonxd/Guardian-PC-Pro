@@ -599,7 +599,7 @@ try {
         Add-Result 'Cierre normal' 'PASA' 'El proceso terminó con código 0.'
         if ($Vault) {
             Run-Case 'Guardian Vault reabre tras un cierre forzado durante la importación' { Invoke-VaultAbruptRecovery }
-            if ($VaultIntegral) { Invoke-VaultIntegralDesktop }
+            if ($VaultIntegral) { Invoke-VaultIntegralDesktop; Invoke-VaultExplorerDrag }
         }
     }
 }

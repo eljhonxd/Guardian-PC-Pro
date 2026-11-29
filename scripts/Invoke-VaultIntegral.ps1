@@ -129,3 +129,66 @@ function Invoke-VaultIntegralTransfers {
     if (-not ($samples | Where-Object nombre -eq 'GuardianVaultEngine')) { throw 'El muestreador no observó el motor age.' }
     'Importación y exportación verificadas con SHA-256 para 4, 128 y 384 MiB. Se muestrearon Guardian y sus procesos del motor.'
 }
+
+function Invoke-VaultExplorerDrag {
+    $staging = Join-Path $env:RUNNER_TEMP 'VaultDragFixture'
+    [void](New-Item -ItemType Directory -Force -Path $staging)
+    $name = 'guardian-vault-arrastre.txt'
+    $file = Join-Path $staging $name
+    Set-Content -LiteralPath $file -Value 'Archivo inofensivo para arrastrar.'
+    $shell = New-Object -ComObject Shell.Application
+    $opened = $null
+    try {
+        $shell.Explore($staging)
+        try {
+            $opened = Wait-Until {
+                foreach ($window in @($shell.Windows())) {
+                    if ($window.FullName -like '*explorer.exe' -and $window.LocationURL -and
+                        ([uri]$window.LocationURL).LocalPath.TrimEnd('\') -eq $staging.TrimEnd('\')) { return $window }
+                }
+            } 'La VM no expuso una ventana de Explorer para la carpeta sintética.' 6
+        }
+        catch {
+            Add-Result 'Arrastre desde Explorador a Guardian Vault' 'PENDIENTE' $_.Exception.Message
+            return
+        }
+        Run-Case 'Arrastre desde Explorador a Guardian Vault' {
+            Reopen-VaultFixture
+            Open-OptimizerTab 'VaultImportTab'
+            $target = Wait-Until { Find-Control $script:main '' $controlType::Text 'VaultDropLabel' -Visible } 'No aparece la zona de arrastre.'
+            $bounds = $target.Current.BoundingRectangle
+            $explorer = [IntPtr]([int64]$opened.HWND)
+            [GuardianDesktopNative]::Show($explorer, 9)
+            [GuardianDesktopNative]::Resize($explorer, 398, 445)
+            [GuardianDesktopNative]::Focus($explorer)
+            [void](Wait-Until { [GuardianDesktopNative]::IsForeground($explorer) } 'Explorer no recuperó el foco.')
+            $window = $elementType::FromHandle($explorer)
+            $node = Wait-Until {
+                $candidate = Find-Control $window $name $controlType::ListItem -Visible
+                if (-not $candidate) { $candidate = Find-Control $window 'guardian-vault-arrastre' $controlType::ListItem -Visible }
+                $candidate
+            } 'Explorer no expuso el archivo de prueba.'
+            $item = $node.Current.BoundingRectangle
+            [GuardianDesktopNative]::DragFile($explorer, [int]($item.Left + 14), [int]($item.Top + $item.Height / 2),
+                $script:mainHandle, [int]($bounds.Left + $bounds.Width / 2), [int]($bounds.Top + $bounds.Height / 2))
+            $opened.Quit()
+            $opened = $null
+            [void](Wait-Until { Find-Cell $script:main $name } 'La vista no recibió el archivo arrastrado.')
+            Invoke-OptimizerButton 'VaultImport'
+            Wait-VaultStatus 'Copias cifradas verificadas.'
+            if (-not (Test-Path -LiteralPath $file)) { throw 'El original dejó de estar disponible después del arrastre.' }
+            Open-OptimizerTab 'VaultListTab'
+            [void](Wait-Until { Find-Cell $script:main $name } 'El archivo importado por arrastre no apareció.')
+            [void](Save-Png $script:main 'vault-14-arrastre')
+            'Se arrastró un archivo sintético de Explorer y se conservó el original.'
+        }
+    }
+    finally {
+        if ($opened) { try { $opened.Quit() } catch { } }
+        if ($script:appProcess -and -not $script:appProcess.HasExited) {
+            [GuardianDesktopNative]::Close($script:mainHandle)
+            [void]$script:appProcess.WaitForExit(12000)
+        }
+        [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell)
+    }
+}
