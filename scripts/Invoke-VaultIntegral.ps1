@@ -192,3 +192,35 @@ function Invoke-VaultExplorerDrag {
         [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell)
     }
 }
+
+function Invoke-VaultInterruptedExportFixture {
+    $exportName = 'vault-prueba-384.bin'
+    $destination = Join-Path $env:RUNNER_TEMP 'GuardianVault-exportacion-interrumpida'
+    [void](New-Item -ItemType Directory -Path $destination)
+    Invoke-VaultExportFixture $exportName $destination
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $pending = @(Get-ChildItem -LiteralPath $destination -Directory -Filter '.guardian-decrypted-*' -ErrorAction SilentlyContinue)
+        if ($pending.Count -eq 1) { break }
+        if ($script:appProcess.HasExited) { throw 'Guardian terminó antes de preparar la exportación.' }
+        Start-Sleep -Milliseconds 10
+    } while ($watch.Elapsed.TotalSeconds -lt 35)
+    if ($pending.Count -ne 1) { throw 'La prueba no observó la carpeta privada de la exportación.' }
+    $script:appProcess.Kill()
+    if (-not $script:appProcess.WaitForExit(8000)) { throw 'La terminación controlada de la VM no concluyó.' }
+    if (Get-ChildItem -LiteralPath $destination -Directory -Filter 'Guardian-exportado-*') {
+        throw 'El ensayo no interrumpió la escritura antes de la publicación.'
+    }
+    Reopen-VaultFixture
+    Open-OptimizerTab 'VaultRecoveryTab'
+    Invoke-OptimizerButton 'VaultInterruptedExports'
+    Wait-VaultStatus 'Referencias para revisar: 1.'
+    if (-not (Test-Path -LiteralPath $pending[0].FullName)) { throw 'La carpeta de preparación no se conservó.' }
+    [void](Save-Png $script:main 'vault-15-exportacion-interrumpida')
+    $rules = (Get-Acl -LiteralPath $pending[0].FullName)
+    if (-not $rules.AreAccessRulesProtected) { throw 'La carpeta de preparación permite herencia.' }
+    [ordered]@{ prepublicacionObservada=$true; salidaPublicada=$false
+        notificacionTrasReapertura=$true; conservaCarpeta=$true; aclSinHerencia=$true } |
+        ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $OutputDirectory 'vault-exportacion-interrumpida.json')
+    'Se interrumpió la exportación antes de publicarse. Guardian volvió a abrir y mostró la ubicación de revisión.'
+}

@@ -575,6 +575,9 @@ try {
                         # The previous case has already created and locked the fixture.
                         Invoke-VaultIntegralTransfers
                     }
+                    Run-Case 'Guardian Vault indica dónde quedó una exportación interrumpida' {
+                        Invoke-VaultInterruptedExportFixture
+                    }
                 }
             }
         }
