@@ -195,6 +195,14 @@ public sealed class VaultTests
             Assert.Empty(Directory.EnumerateDirectories(fixture.Root, "Guardian-exportado-*"));
             var scan = await StorageExplorer.ScanAsync(fixture.Root, false, (_, _) => Task.FromResult<string?>(null), token);
             Assert.DoesNotContain(scan.LargeFiles, entry => entry.Path.StartsWith(interruption.Path, StringComparison.OrdinalIgnoreCase));
+            string moved = Path.Combine(fixture.Root, "destino-retirado");
+            Directory.Move(interruption.Path, moved);
+            var missing = Assert.Single(reopened.FindInterruptedExports(token));
+            Assert.Equal(interruption.Path, missing.Path);
+            Assert.Contains("no está disponible", missing.State);
+            string published = await reopened.ExportAsync(vault, key, file, fixture.Root, null, token);
+            Assert.Equal(await DigestAsync(source), await DigestAsync(Path.Combine(published, "muestra.txt")));
+            Assert.Equal(missing, Assert.Single(reopened.FindInterruptedExports(token)));
         }
         finally { VaultStore.Erase(password); VaultStore.Erase(key); }
     }

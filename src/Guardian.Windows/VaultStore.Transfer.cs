@@ -99,43 +99,36 @@ public sealed partial class VaultStore
         token.ThrowIfCancellationRequested();
         string target = Path.Combine(destination, $"Guardian-exportado-{Guid.NewGuid():N}");
         string stage = Path.Combine(destination, VaultPaths.ExportPrefix + Guid.NewGuid().ToString("N"));
-        string? marker = null;
-        try
+        string? marker = OperatingSystem.IsWindows() ? VaultExportRecovery.Register(directory, stage, target) : null;
+        VaultExportRecovery.CreatePrivateStage(stage);
+        using (LockPath(stage))
         {
-            if (OperatingSystem.IsWindows()) marker = VaultExportRecovery.Register(directory, stage, target);
-            VaultExportRecovery.CreatePrivateStage(stage);
-            using (LockPath(stage))
+            int done = 0;
+            foreach (var file in records.OrderBy(r => r.Name.Count(ch => ch == '/')))
             {
-                int done = 0;
-                foreach (var file in records.OrderBy(r => r.Name.Count(ch => ch == '/')))
+                token.ThrowIfCancellationRequested();
+                string path = Path.Combine([stage, .. VaultPaths.Segments(file.Name)]);
+                LocalPathGuard.ValidateCreation(path);
+                if (file.Directory) System.IO.Directory.CreateDirectory(path);
+                else
                 {
-                    token.ThrowIfCancellationRequested();
-                    string path = Path.Combine([stage, .. VaultPaths.Segments(file.Name)]);
-                    LocalPathGuard.ValidateCreation(path);
-                    if (file.Directory) System.IO.Directory.CreateDirectory(path);
-                    else
-                    {
-                        var parent = Path.GetDirectoryName(path)!;
-                        System.IO.Directory.CreateDirectory(parent);
-                        using var targetParent = LockPath(parent);
-                        using var batch = LockPath(Path.Combine(vault.Path, file.Batch.ToString("N")));
-                        await using var output = OpenOutput(path);
-                        await VerifyFileAsync(Blob(Path.Combine(vault.Path, file.Batch.ToString("N")), file.Id),
-                            file, key, output, token).ConfigureAwait(false);
-                        await output.FlushAsync(token).ConfigureAwait(false);
-                        output.Flush(flushToDisk: true);
-                    }
-                    progress?.Report(++done * 100 / records.Length);
+                    var parent = Path.GetDirectoryName(path)!;
+                    System.IO.Directory.CreateDirectory(parent);
+                    using var targetParent = LockPath(parent);
+                    using var batch = LockPath(Path.Combine(vault.Path, file.Batch.ToString("N")));
+                    await using var output = OpenOutput(path);
+                    await VerifyFileAsync(Blob(Path.Combine(vault.Path, file.Batch.ToString("N")), file.Id),
+                        file, key, output, token).ConfigureAwait(false);
+                    await output.FlushAsync(token).ConfigureAwait(false);
+                    output.Flush(flushToDisk: true);
                 }
+                progress?.Report(++done * 100 / records.Length);
             }
-            token.ThrowIfCancellationRequested();
-            System.IO.Directory.Move(stage, target);
-            return target;
         }
-        finally
-        {
-            if (marker is not null && !Directory.Exists(stage)) TryDelete(marker);
-        }
+        token.ThrowIfCancellationRequested();
+        System.IO.Directory.Move(stage, target);
+        if (marker is not null) TryDelete(marker);
+        return target;
     }
 
     public Task<string> BackupAsync(VaultLocation source, byte[] key, string destination, byte[] secret, bool recovery,
