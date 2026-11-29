@@ -76,4 +76,4 @@ La fase 2 añade estimaciones de limpieza para categorías de Windows, señales 
 
 ## Guardian Vault
 
-Cifrado local de copias, importación, exportación verificada, cambio de contraseña, recuperación opcional, respaldo independiente y bloqueo de sesión. Consulta los límites y la [guía de recuperación](VAULT.md).
+Las pruebas confirmaron el cifrado local de copias, la importación y exportación verificadas, el cambio de contraseña, la recuperación opcional y la restauración de un respaldo anterior. Tras interrumpir una exportación con datos descifrados en disco, Guardian mostró la ubicación privada que se conserva para revisión. Pasaron los bloqueos al minimizar y por inactividad. La aceptación en Windows 11 incluye bloqueo y cierre de sesión reales. [Guía de recuperación](VAULT.md) · [Validación integral y riesgos pendientes](VALIDACION_INTEGRAL.md)
