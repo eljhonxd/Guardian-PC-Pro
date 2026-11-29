@@ -180,7 +180,8 @@ public sealed partial class OptimizerViewModel(string dataPath) : ObservableObje
         if (samples.Count > 120) samples.Dequeue();
         CpuUsage = m.Cpu;
         RamUsage = m.RamPercent;
-        ProfileSummary = $"CPU {Percent(m.Cpu)} · RAM disponible {Bytes(m.RamAvailable)} · GPU {Percent(m.Gpu)} · VRAM dedicada {Bytes(m.DedicatedGpuMemory)}";
+        ProfileSummary = $"CPU {Percent(m.Cpu)} · RAM disponible {Bytes(m.RamAvailable)} · GPU {Percent(m.Gpu)} · " +
+            $"VRAM dedicada {Bytes(m.DedicatedGpuMemory)} · Disco {Rate(m.DiskRead)} lectura / {Rate(m.DiskWrite)} escritura";
         CpuTrend = samples.Select(x => x.Cpu).ToArray();
         RamTrend = samples.Select(x => x.RamPercent).ToArray();
         GpuTrend = samples.Select(x => x.Gpu).ToArray();
@@ -392,6 +393,8 @@ public sealed partial class OptimizerViewModel(string dataPath) : ObservableObje
         if (value == "Gaming") GamingTarget = picker.FileName;
         else ProductivityTarget = picker.FileName;
         UpdateWorkloads();
+        lastProcessRead = 0;
+        StartSample();
     }
 
     partial void OnProcessFilterChanged(string value) => FilterProcesses();

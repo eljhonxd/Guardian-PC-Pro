@@ -119,6 +119,19 @@ public static class OptimizerFixture
             if (-not $duplicateGrid) { throw 'No existe la tabla de duplicados.' }
             $pattern = $duplicateGrid.GetCurrentPattern([Windows.Automation.GridPattern]::Pattern)
             if ($pattern.Current.RowCount -ne 2) { throw "Windows mostró $($pattern.Current.RowCount) filas de duplicados." }
+            $parent = [Windows.Automation.TreeWalker]::RawViewWalker.GetParent($duplicateGrid)
+            while ($parent) {
+                $scroll = $null
+                if ($parent.TryGetCurrentPattern([Windows.Automation.ScrollPattern]::Pattern, [ref]$scroll) -and
+                    $scroll.Current.VerticallyScrollable) {
+                    $scroll.SetScrollPercent([Windows.Automation.ScrollPattern]::NoScroll, 100.0)
+                    break
+                }
+                $parent = [Windows.Automation.TreeWalker]::RawViewWalker.GetParent($parent)
+            }
+            if (-not $parent) { throw 'No se pudo desplazar la vista hasta mostrar los duplicados.' }
+            [void](Wait-Until { Find-Cell $duplicateGrid 'same-b.dat' } 'La fila del duplicado no se mostró.')
+            [void](Save-Png $script:main 'optimizer-12-duplicados')
             $digest = (Get-FileHash -LiteralPath (Join-Path $fixtureOptimizer 'same-a.dat')).Hash
             "Dos archivos repetidos, digest $digest. El tercero tiene el mismo tamaño y contenido distinto."
         }
@@ -170,15 +183,29 @@ public static class OptimizerFixture
             Assert-OptimizerStatus 'aplicaciones informadas por el registro'
             [void](Save-Png $script:main 'optimizer-07-aplicaciones')
         }
-        Run-Case 'Optimizer activa los perfiles Gaming e IA' {
-            Open-OptimizerTab 'OptimizerGaming'
-            Invoke-OptimizerButton 'OptimizerActivateGaming'
-            [void](Assert-Visible $script:main 'Perfil activo · Gaming' $controlType::Text)
-            [void](Save-Png $script:main 'optimizer-08-gaming')
-            Open-OptimizerTab 'OptimizerProductivity'
-            Invoke-OptimizerButton 'OptimizerActivateAi'
-            [void](Assert-Visible $script:main 'Perfil activo · IA y productividad' $controlType::Text)
-            [void](Save-Png $script:main 'optimizer-09-ia')
+        Run-Case 'Optimizer activa los perfiles Gaming e IA con un ejecutable elegido' {
+            $profileFixture = Start-Process -FilePath $program -PassThru
+            try {
+                foreach ($profile in @(
+                    @{ tab='OptimizerGaming'; activate='OptimizerActivateGaming'; select='OptimizerChooseGame'; name='Gaming'; capture='optimizer-08-gaming' },
+                    @{ tab='OptimizerProductivity'; activate='OptimizerActivateAi'; select='OptimizerChooseProductivity'; name='IA y productividad'; capture='optimizer-09-ia' }
+                )) {
+                    Open-OptimizerTab $profile.tab
+                    Invoke-OptimizerButton $profile.activate
+                    [void](Assert-Visible $script:main "Perfil activo · $($profile.name)" $controlType::Text)
+                    Invoke-OptimizerButton $profile.select
+                    Set-LocalFileDialog $program
+                    [void](Wait-Until {
+                        $grid = Find-Control $script:main '' $controlType::DataGrid 'OptimizerWorkloadRows' -Visible
+                        if ($grid) { Find-Cell $grid 'OptimizerFixture' }
+                    } "No apareció la aplicación en $($profile.name)." 30)
+                    [void](Save-Png $script:main $profile.capture)
+                }
+            }
+            finally {
+                if (-not $profileFixture.HasExited) { [void]$profileFixture.CloseMainWindow() }
+                $profileFixture.Dispose()
+            }
         }
         Run-Case 'Optimizer informa la disponibilidad de los sensores de hardware' {
             Open-OptimizerTab 'OptimizerHardware'

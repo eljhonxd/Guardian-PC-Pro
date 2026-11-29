@@ -25,7 +25,8 @@
         <DataTemplate x:Key="OptimizerWorkload">
             <StackPanel>
                 <TextBlock Text="{Binding ProfileSummary}" TextWrapping="Wrap" Style="{StaticResource Muted}"/>
-                <DataGrid Height="145" ItemsSource="{Binding WorkloadRows}" AutomationProperties.Name="Procesos del perfil">
+                <DataGrid Height="145" ItemsSource="{Binding WorkloadRows}" AutomationProperties.Name="Procesos del perfil"
+                          AutomationProperties.AutomationId="OptimizerWorkloadRows">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Nombre" Binding="{Binding Name}" Width="2*"/>
                         <DataGridTextColumn Header="PID" Binding="{Binding Pid}" Width="*"/>
@@ -123,7 +124,7 @@
                                     Command="{Binding PlanCloseCommand}" AutomationProperties.AutomationId="OptimizerPlanClose"/>
                         </WrapPanel>
                     </StackPanel>
-                    <ui:SnapshotGrid ItemsSource="{Binding ProcessRows}" SelectedItem="{Binding SelectedProcess, Mode=TwoWay}"
+                    <ui:SnapshotGrid Style="{StaticResource {x:Type DataGrid}}" ItemsSource="{Binding ProcessRows}" SelectedItem="{Binding SelectedProcess, Mode=TwoWay}"
                                      AutomationProperties.AutomationId="OptimizerProcesses" Margin="0,7,0,0">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Nombre" Binding="{Binding Name}" Width="2*"/>
@@ -272,7 +273,8 @@
                         <TextBlock Text="Selecciona el juego que quieres observar. Al activar el perfil, Guardian actualiza su panel con menor frecuencia y reduce sus transiciones. Selecciona en Memoria las aplicaciones que quieras cerrar."
                                    Style="{StaticResource Muted}"/>
                         <WrapPanel>
-                            <Button Content="Elegir juego" Command="{Binding ChooseTargetCommand}" CommandParameter="Gaming"/>
+                            <Button Content="Elegir juego" Command="{Binding ChooseTargetCommand}" CommandParameter="Gaming"
+                                    AutomationProperties.AutomationId="OptimizerChooseGame"/>
                             <Button Content="Activar perfil Gaming" Command="{Binding SelectProfileCommand}" CommandParameter="Gaming" AutomationProperties.AutomationId="OptimizerActivateGaming"/>
                             <Button Content="Volver al perfil normal" Command="{Binding SelectProfileCommand}" CommandParameter="Normal"/>
                             <Button Content="Modo Juego de Windows" Command="{Binding OpenSettingsCommand}" CommandParameter="Game"/>
@@ -291,7 +293,8 @@
                         <TextBlock Text="Consulta los procesos Python y el ejecutable seleccionado. En Memoria puedes revisar otras aplicaciones que compitan por los recursos. Guardian no puede saber si un proceso está compilando o generando contenido."
                                    Style="{StaticResource Muted}"/>
                         <WrapPanel>
-                            <Button Content="Elegir aplicación" Command="{Binding ChooseTargetCommand}" CommandParameter="Productivity"/>
+                            <Button Content="Elegir aplicación" Command="{Binding ChooseTargetCommand}" CommandParameter="Productivity"
+                                    AutomationProperties.AutomationId="OptimizerChooseProductivity"/>
                             <Button Content="Activar perfil IA" Command="{Binding SelectProfileCommand}" CommandParameter="IA y productividad" AutomationProperties.AutomationId="OptimizerActivateAi"/>
                             <Button Content="Volver al perfil normal" Command="{Binding SelectProfileCommand}" CommandParameter="Normal"/>
                         </WrapPanel>
