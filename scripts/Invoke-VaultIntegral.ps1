@@ -218,13 +218,20 @@ function Invoke-VaultInterruptedExportFixture {
     [void](New-Item -ItemType Directory -Path $destination)
     Invoke-VaultExportFixture $exportName $destination
     $watch = [Diagnostics.Stopwatch]::StartNew()
+    $observedBytes = 0
     do {
         $pending = @(Get-ChildItem -LiteralPath $destination -Directory -Filter '.guardian-decrypted-*' -ErrorAction SilentlyContinue)
-        if ($pending.Count -eq 1) { break }
+        if ($pending.Count -eq 1) {
+            $part = Get-Item -LiteralPath (Join-Path $pending[0].FullName $exportName) -ErrorAction SilentlyContinue
+            if ($part -and $part.Length -gt 0 -and $part.Length -lt 384MB) {
+                $observedBytes = $part.Length
+                break
+            }
+        }
         if ($script:appProcess.HasExited) { throw 'Guardian terminó antes de preparar la exportación.' }
         Start-Sleep -Milliseconds 10
     } while ($watch.Elapsed.TotalSeconds -lt 35)
-    if ($pending.Count -ne 1) { throw 'La prueba no observó la carpeta privada de la exportación.' }
+    if ($observedBytes -eq 0) { throw 'La prueba no observó bytes descifrados antes de publicarse.' }
     $script:appProcess.Kill()
     if (-not $script:appProcess.WaitForExit(8000)) { throw 'La terminación controlada de la VM no concluyó.' }
     if (Get-ChildItem -LiteralPath $destination -Directory -Filter 'Guardian-exportado-*') {
@@ -238,7 +245,7 @@ function Invoke-VaultInterruptedExportFixture {
     [void](Save-Png $script:main 'vault-15-exportacion-interrumpida')
     $rules = (Get-Acl -LiteralPath $pending[0].FullName)
     if (-not $rules.AreAccessRulesProtected) { throw 'La carpeta de preparación permite herencia.' }
-    [ordered]@{ prepublicacionObservada=$true; salidaPublicada=$false
+    [ordered]@{ bytesParcialesObservados=$observedBytes; bytesEsperados=384MB; salidaPublicada=$false
         notificacionTrasReapertura=$true; conservaCarpeta=$true; aclSinHerencia=$true } |
         ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $OutputDirectory 'vault-exportacion-interrumpida.json')
     'Se interrumpió la exportación antes de publicarse. Guardian volvió a abrir y mostró la ubicación de revisión.'

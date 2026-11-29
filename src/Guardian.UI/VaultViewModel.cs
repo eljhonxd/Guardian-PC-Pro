@@ -92,7 +92,9 @@ public sealed partial class VaultViewModel(VaultStore store) : ObservableObject
 
     public Task RefreshInterruptedExportsAsync() => RunAsync(async token =>
     {
-        InterruptedExports = await Task.Run(() => store.FindInterruptedExports(token), token);
+        var references = await Task.Run(() => store.FindInterruptedExports(token), token);
+        token.ThrowIfCancellationRequested();
+        InterruptedExports = references;
         Status = InterruptedExports.Count == 0 ? "No hay exportaciones interrumpidas registradas." :
             $"Referencias para revisar: {InterruptedExports.Count}.";
     });
@@ -192,6 +194,7 @@ public sealed partial class VaultViewModel(VaultStore store) : ObservableObject
     public Task ChangePasswordAsync(byte[] password) => RunUnlockedAsync(async (vault, identity, token) =>
     {
         await store.ChangePasswordAsync(vault, identity, password, token);
+        token.ThrowIfCancellationRequested();
         Status = "Contraseña cambiada y verificada. Los respaldos anteriores conservan su contraseña original.";
     });
 
