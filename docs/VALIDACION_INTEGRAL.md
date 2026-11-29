@@ -57,21 +57,27 @@ La inspección de la pantalla de recuperación detectó que la tabla recortaba r
 
 ## Recuperación y rendimiento medidos
 
-En una ejecución de Windows Server 2025 con 4 procesadores lógicos y pantalla virtual de 1024 × 768, Guardian respondió en las 91 muestras de 900 segundos. El ensayo observó 65 536 bytes descifrados antes de forzar la terminación del proceso durante la exportación de un archivo sintético de 384 MiB. Tras reabrirse, Guardian mostró la ubicación de la carpeta que conservó con una ACL sin herencia. La exportación no se publicó. El registro de eventos de la aplicación quedó vacío en esa ejecución. [Mediciones, gráfico y capturas reales](https://github.com/eljhonxd/Guardian-PC-Pro/actions/runs/46273591182/artifacts/15316085257)
+La distribución `de18212` pasó las ocho comprobaciones del perfil de estabilidad en Windows Server 2025, con cuatro procesadores lógicos y pantalla de 1024 × 768. Respondió en las 91 muestras de 15 minutos y cerró con código 0. Durante una exportación de 384 MiB se observaron 3 080 192 bytes descifrados antes de terminar el proceso. Guardian reabrió, conservó la carpeta privada sin publicar la exportación y mostró su ruta completa en dos líneas. La captura y el registro de errores vacío se verificaron en el artefacto. [Recuperación, captura y mediciones del paquete](https://github.com/eljhonxd/Guardian-PC-Pro/actions/runs/46277206602/artifacts/15317520227)
+
+| Archivo sintético | Importación | Exportación | SHA-256 del original y de la copia |
+| --- | ---: | ---: | --- |
+| 4 MiB | 0,728 s | 1,025 s | Coincide |
+| 128 MiB | 2,035 s | 1,819 s | Coincide |
+| 384 MiB | 4,594 s | 4,392 s | Coincide |
+
+Durante estas transferencias se muestrearon Guardian y los procesos del motor criptográfico con parentesco comprobado. Los máximos simultáneos fueron de 277,06 MiB de RAM, 193,70 MiB de memoria privada y 36 hilos. Se observaron 13,31 segundos de CPU de Guardian y 1,97 del motor entre las muestras. Los contadores de E/S por proceso incluyen canales, caché y otras operaciones. El CSV conserva sus valores brutos. Las mediciones de transferencia incluyen el tiempo de interacción de la prueba. [Datos por proceso y por transferencia](https://github.com/eljhonxd/Guardian-PC-Pro/actions/runs/46277206602/artifacts/15317520227)
+
+### Sesión de una hora
+
+La revisión anterior `1d5b76b` respondió en las 361 muestras de 3 600 segundos, incluidas las fases visible, minimizada y en pausa. Pasaron las ocho comprobaciones del perfil de estabilidad, el cierre normal y la recuperación. El registro de errores quedó vacío. Esta ejecución precede a la corrección de la referencia a destinos desconectados y al ajuste visual de filas presente en el paquete de entrega. [Gráfico, CSV, capturas y resultados de la hora](https://github.com/eljhonxd/Guardian-PC-Pro/actions/runs/46275892250/artifacts/15318332035)
 
 | Estado | RAM media / pico (MiB) | Memoria privada media / pico (MiB) | CPU media del equipo |
 | --- | ---: | ---: | ---: |
-| Visible y activo | 154,45 / 204,46 | 87,35 / 94,86 | 0,408 % |
-| Minimizado y activo | 70,03 / 99,90 | 92,31 / 98,11 | 0,105 % |
-| Visible en pausa | 60,42 / 97,30 | 86,86 / 91,48 | 0,029 % |
+| Visible y activo | 78,37 / 201,90 | 83,32 / 92,07 | 0,279 % |
+| Minimizado y activo | 38,93 / 68,16 | 82,89 / 84,69 | 0,120 % |
+| Visible en pausa | 26,62 / 92,85 | 84,83 / 87,60 | 0,010 % |
 
-| Archivo sintético | Importación | Exportación | SHA-256 |
-| --- | ---: | ---: | --- |
-| 4 MiB | 0,694 s | 0,987 s | Coincide |
-| 128 MiB | 1,936 s | 1,777 s | Coincide |
-| 384 MiB | 4,600 s | 3,767 s | Coincide |
-
-El pico observado al sumar Guardian y los procesos del motor en cada muestra de transferencia fue de 268,03 MiB de RAM, 185,25 MiB de memoria privada y 37 hilos. En los intervalos muestreados se observaron 11,11 segundos de CPU para Guardian y 1,61 para el motor. La ventana principal inicial apareció en 1,98 s. Los contadores de E/S por proceso incluyen canales, caché y otras operaciones. El CSV conserva sus valores brutos. Las mediciones se limitan a esta VM y a la duración y carga ensayadas. Se requiere una sesión más larga para evaluar fugas lentas y un equipo de destino para medir el disco físico.
+El tamaño de SQLite permaneció en 69 632 bytes. La mediana de memoria privada al principio y al final de la pausa fue de 85,21 y 85,12 MiB, respectivamente. En los mismos bloques de seis muestras, la mediana de identificadores abiertos de Windows subió de 659 a 880. El ensayo final de 15 minutos también mostró un aumento durante la pausa (de 674 a 713,5). El muestreo del total de identificadores no identifica su tipo ni propietario dentro del proceso. Queda pendiente aislar la causa, medir la liberación al reanudar y comprobar si el crecimiento continúa en sesiones más largas. [Sesión de una hora](https://github.com/eljhonxd/Guardian-PC-Pro/actions/runs/46275892250/artifacts/15318332035) · [Repetición de 15 minutos](https://github.com/eljhonxd/Guardian-PC-Pro/actions/runs/46277206602/artifacts/15317520227)
 
 ## Riesgos residuales y aceptación
 
@@ -80,6 +86,7 @@ El pico observado al sumar Guardian y los procesos del motor en cada muestra de 
 | Alta | Copias descifradas después de una interrupción o compartidas después de exportar | Guardian restringe la ACL y registra la ubicación. Una cuenta comprometida y el acceso al volumen quedan fuera de esa protección. |
 | Alta | Pérdida de ambas credenciales o sustitución completa por una copia antigua válida | Se conserva el respaldo con sus credenciales originales. No existe prueba de frescura externa. |
 | Alta | Auditoría criptográfica independiente y recuperación ante corte eléctrico | La revisión interna y la interrupción controlada cubren un proceso concreto. No acreditan todas las condiciones de seguridad. |
+| Media | Crecimiento de identificadores durante la pausa | Se reprodujo en dos sesiones. Quedan pendientes la identificación del tipo de recurso y una medición prolongada después de reanudar. |
 | Media | Windows Hello, bloqueo de la sesión y cierre de sesión de Windows | Los eventos están conectados. Requieren Windows 11 y una sesión de prueba con desbloqueo autorizado. |
 | Media | Arrastre desde el Explorador | El arrastre automatizado en la VM no entregó el archivo. La importación por ruta y selector está disponible. |
 | Media | Limpieza de unidades distintas y versiones preliminares del formato | Las pruebas cubren el comportamiento de Guardian y volúmenes Windows con ACL. La herramienta de Windows y las copias de prototipos requieren comprobaciones aparte. |
