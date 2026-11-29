@@ -1,0 +1,46 @@
+name: Guardian · Conductos en análisis YARA repetidos
+on:
+  push:
+    branches: [guardian-estabilidad-final]
+    paths: ['.github/workflows/windows-pipe-regression.yml', 'scripts/PipeStudy/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Recuperar la biblioteca del portable original
+        env:
+          ARTIFACT_READ_TOKEN: ${{ github.token }}
+        run: ./scripts/Prepare-DesktopValidation.ps1 -Commit de18212968b3183c191eadd3cf10687bc26d94e4 -RunId 46277206611 -ArtifactId 15317046195
+      - run: ./scripts/Install-Yara-Fixture-CI.ps1
+      - name: Medir la biblioteca original y la candidata en procesos aislados
+        run: |
+          $dir = $env:RUNNER_TEMP
+          Invoke-WebRequest https://download.sysinternals.com/files/Handle.zip -OutFile "$dir/Handle.zip"
+          Expand-Archive "$dir/Handle.zip" "$dir/herramienta"
+          $handle = "$dir/herramienta/handle64.exe"
+          $sig = Get-AuthenticodeSignature $handle
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'No se pudo validar Handle.' }
+          dotnet build src/Guardian.ThreatDetection -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet build scripts/PipeStudy -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $libs = @{ base="$dir/guardian-desktop-portable/Guardian.ThreatDetection.dll"; candidato=(Resolve-Path src/Guardian.ThreatDetection/bin/Release/net10.0/Guardian.ThreatDetection.dll).Path }
+          foreach ($profile in 'base','candidato') {
+              dotnet scripts/PipeStudy/bin/Release/net10.0/PipeStudy.dll $libs[$profile] $env:GUARDIAN_YARA_FIXTURE $handle "$dir/guardian-conductos/$profile"
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Guardian-conductos-YARA
+          path: ${{ runner.temp }}/guardian-conductos/*/conductos.json
+          if-no-files-found: error
