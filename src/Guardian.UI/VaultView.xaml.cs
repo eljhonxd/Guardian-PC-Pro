@@ -17,14 +17,14 @@ public partial class VaultView : UserControl
 
     public void Enter()
     {
-        if (!opened)
+        if (!opened && IsLoaded && IsVisible)
         {
             opened = true;
             Dispatcher.BeginInvoke(async () =>
             {
                 if (IsVisible) await Model.RefreshAsync();
                 else opened = false;
-            });
+            }, System.Windows.Threading.DispatcherPriority.ContextIdle);
         }
     }
 
@@ -37,6 +37,7 @@ public partial class VaultView : UserControl
                 dialog.Close();
     }
 
+    private void ViewLoaded(object sender, RoutedEventArgs e) => Enter();
     private void Touch(object sender, RoutedEventArgs e) => Model.Touch();
     private void ViewUnloaded(object sender, RoutedEventArgs e) => ClearSecrets();
     private void TabChanged(object sender, SelectionChangedEventArgs e)

@@ -133,6 +133,7 @@ function Reopen-VaultFixture {
     Focus-Window $script:mainHandle
     Open-Section 'Guardian Vault'
     Open-OptimizerTab 'VaultListTab'
+    Invoke-OptimizerButton 'VaultRefresh'
     Wait-VaultStatus 'Bóvedas visibles: 1.'
     Invoke-OptimizerButton 'VaultUnlock'
     $dialog = Wait-Until { Find-Window 'Contraseña de la bóveda' } 'No reapareció el diálogo de acceso.'

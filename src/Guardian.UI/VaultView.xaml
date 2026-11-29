@@ -1,7 +1,7 @@
 <UserControl x:Class="Guardian.UI.VaultView" x:Name="VaultControl"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             PreviewKeyDown="Touch" PreviewMouseDown="Touch" Unloaded="ViewUnloaded">
+             PreviewKeyDown="Touch" PreviewMouseDown="Touch" Loaded="ViewLoaded" Unloaded="ViewUnloaded">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="VaultBusyVisibility"/>
     </UserControl.Resources>
