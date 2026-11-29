@@ -116,25 +116,27 @@
                 </StackPanel>
             </TabItem>
             <TabItem Header="Recuperación" Style="{StaticResource DetailTab}" AutomationProperties.AutomationId="VaultRecoveryTab">
-                <StackPanel>
-                    <TextBlock Text="Recuperar acceso" Style="{StaticResource Title}"/>
-                    <TextBlock Text="Selecciona una bóveda en Mis bóvedas. Si activaste la recuperación al crearla, puedes utilizar la clave guardada para abrirla y asignar una contraseña nueva."
-                               Style="{StaticResource Muted}"/>
-                    <TextBlock Text="Si pierdes la contraseña y la clave de recuperación, el acceso a la bóveda puede perderse definitivamente."
-                               TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,4,0,10"/>
-                    <Button Content="Desbloquear con clave de recuperación…" HorizontalAlignment="Left" Click="Recover" AutomationProperties.AutomationId="VaultRecover"/>
-                    <TextBlock Text="Exportaciones interrumpidas" FontWeight="SemiBold" Margin="0,18,0,5"/>
-                    <TextBlock Text="Tras un cierre inesperado, revisa las ubicaciones registradas. Guardian conserva esas carpetas para que puedas decidir qué hacer con ellas."
-                               Style="{StaticResource Muted}"/>
-                    <Button Content="Revisar ubicaciones" HorizontalAlignment="Left" Click="ReviewInterruptedExports"
-                            AutomationProperties.AutomationId="VaultInterruptedExports"/>
-                    <DataGrid ItemsSource="{Binding InterruptedExports}" MaxHeight="140" Margin="0,8,0,0">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="Ubicación" Binding="{Binding Path}" Width="2*" ElementStyle="{StaticResource ClippedTableText}"/>
-                            <DataGridTextColumn Header="Estado" Binding="{Binding State}" Width="*" ElementStyle="{StaticResource ClippedTableText}"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="Recuperar acceso" Style="{StaticResource Title}"/>
+                        <TextBlock Text="Selecciona una bóveda en Mis bóvedas. Si activaste la recuperación al crearla, puedes utilizar la clave guardada para abrirla y asignar una contraseña nueva."
+                                   Style="{StaticResource Muted}"/>
+                        <TextBlock Text="Si pierdes la contraseña y la clave de recuperación, el acceso a la bóveda puede perderse definitivamente."
+                                   TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,4,0,10"/>
+                        <Button Content="Desbloquear con clave de recuperación…" HorizontalAlignment="Left" Click="Recover" AutomationProperties.AutomationId="VaultRecover"/>
+                        <TextBlock Text="Exportaciones interrumpidas" FontWeight="SemiBold" Margin="0,18,0,5"/>
+                        <TextBlock Text="Tras un cierre inesperado, revisa las ubicaciones registradas. Guardian conserva esas carpetas para que puedas decidir qué hacer con ellas."
+                                   Style="{StaticResource Muted}"/>
+                        <Button Content="Revisar ubicaciones" HorizontalAlignment="Left" Click="ReviewInterruptedExports"
+                                AutomationProperties.AutomationId="VaultInterruptedExports"/>
+                        <DataGrid ItemsSource="{Binding InterruptedExports}" MaxHeight="140" Margin="0,8,0,0">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Ubicación" Binding="{Binding Path}" Width="2*" ElementStyle="{StaticResource ClippedTableText}"/>
+                                <DataGridTextColumn Header="Estado" Binding="{Binding State}" Width="*" ElementStyle="{StaticResource ClippedTableText}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </ScrollViewer>
             </TabItem>
             <TabItem Header="Configuración" Style="{StaticResource DetailTab}" AutomationProperties.AutomationId="VaultSettingsTab">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">

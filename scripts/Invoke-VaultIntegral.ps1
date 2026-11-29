@@ -139,6 +139,10 @@ function Invoke-VaultExplorerDrag {
     $shell = New-Object -ComObject Shell.Application
     $opened = $null
     try {
+        Reopen-VaultFixture
+        Open-OptimizerTab 'VaultImportTab'
+        $target = Wait-Until { Find-Control $script:main '' $controlType::Text 'VaultDropLabel' -Visible } 'No aparece la zona de arrastre.'
+        $bounds = $target.Current.BoundingRectangle
         $shell.Explore($staging)
         try {
             $opened = Wait-Until {
@@ -153,14 +157,15 @@ function Invoke-VaultExplorerDrag {
             return
         }
         Run-Case 'Arrastre desde Explorador a Guardian Vault' {
-            Reopen-VaultFixture
-            Open-OptimizerTab 'VaultImportTab'
-            $target = Wait-Until { Find-Control $script:main '' $controlType::Text 'VaultDropLabel' -Visible } 'No aparece la zona de arrastre.'
-            $bounds = $target.Current.BoundingRectangle
             $explorer = [IntPtr]([int64]$opened.HWND)
             [GuardianDesktopNative]::Show($explorer, 9)
             [GuardianDesktopNative]::Resize($explorer, 398, 445)
             [GuardianDesktopNative]::Focus($explorer)
+            if (-not [GuardianDesktopNative]::IsForeground($explorer)) {
+                $keys = New-Object -ComObject WScript.Shell
+                try { [void]$keys.AppActivate($opened.LocationName) }
+                finally { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($keys) }
+            }
             [void](Wait-Until { [GuardianDesktopNative]::IsForeground($explorer) } 'Explorer no recuperó el foco.')
             $window = $elementType::FromHandle($explorer)
             $node = Wait-Until {
