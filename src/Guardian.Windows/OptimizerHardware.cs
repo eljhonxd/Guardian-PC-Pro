@@ -1,9 +1,10 @@
 using System.Diagnostics;
 using System.Text.Json;
+using Guardian.Core;
 
 namespace Guardian.Windows;
 
-public sealed record OptimizerHardwareReading(string Sensor, string Device, string Detail);
+public sealed record OptimizerHardwareReading(string Sensor, string Device, string Detail, OptimizerTemperature? Temperature = null);
 
 public static class OptimizerHardware
 {
@@ -15,11 +16,18 @@ public static class OptimizerHardware
             $rows += @{ Sensor = 'Storage · Get-PhysicalDisk'; Device = $d.FriendlyName; Detail = "$($d.MediaType) · $($d.BusType) · $($d.HealthStatus) · $($d.OperationalStatus -join ', ')" }
             $r = $d | Get-StorageReliabilityCounter
             if ($null -ne $r.Temperature -and $r.Temperature -gt 0 -and $r.Temperature -lt 150) {
-                $rows += @{ Sensor = 'Storage · temperatura'; Device = $d.FriendlyName; Detail = "$($r.Temperature) °C" }
+                $rows += @{ Sensor = 'Storage · temperatura'; Device = $d.FriendlyName; Detail = "$($r.Temperature) °C"; Temperature = @{ Device = $d.FriendlyName; Source = "Storage · Get-StorageReliabilityCounter"; Celsius = [double]$r.Temperature; ReviewThreshold = 70 } }
             }
             if ($null -ne $r.Wear -and $r.Wear -ge 0 -and $r.Wear -le 100) {
                 $rows += @{ Sensor = 'Storage · desgaste informado'; Device = $d.FriendlyName; Detail = "$($r.Wear) %" }
             }
+        }
+        foreach ($cpu in Get-CimInstance -ClassName Win32_Processor) {
+            $rows += @{ Sensor = 'CIM · CPU'; Device = $cpu.Name; Detail = "$($cpu.NumberOfCores) núcleos · $($cpu.NumberOfLogicalProcessors) procesadores lógicos · $($cpu.MaxClockSpeed) MHz declarados" }
+        }
+        foreach ($memory in Get-CimInstance -ClassName Win32_PhysicalMemory) {
+            $kind = switch ($memory.SMBIOSMemoryType) { 34 {'DDR5'} 26 {'DDR4'} default {'Tipo sin identificar'} }
+            $rows += @{ Sensor = 'CIM · memoria física'; Device = $memory.DeviceLocator; Detail = "$kind · $([math]::Round($memory.Capacity / 1GB, 1)) GiB · $($memory.ConfiguredClockSpeed) MT/s declarados" }
         }
         foreach ($v in Get-CimInstance -ClassName Win32_VideoController) {
             $rows += @{ Sensor = 'CIM · GPU'; Device = $v.Name; Detail = "Controlador $($v.DriverVersion)" }
@@ -54,8 +62,10 @@ public static class OptimizerHardware
         {
             var output = await process.StandardOutput.ReadToEndAsync(timeout.Token).ConfigureAwait(false);
             await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
-            if (process.ExitCode != 0 || string.IsNullOrWhiteSpace(output)) return [];
-            return JsonSerializer.Deserialize<OptimizerHardwareReading[]>(output) ?? [];
+            var rows = process.ExitCode == 0 && !string.IsNullOrWhiteSpace(output)
+                ? (JsonSerializer.Deserialize<OptimizerHardwareReading[]>(output) ?? []).ToList() : [];
+            OptimizerNvidia.Read(rows, token);
+            return rows;
         }
         catch (OperationCanceledException)
         {

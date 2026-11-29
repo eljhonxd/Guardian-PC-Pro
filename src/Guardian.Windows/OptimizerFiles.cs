@@ -12,9 +12,6 @@ public sealed record FileRelocation(CleanupCandidate Candidate, string RecoveryP
 
 public sealed class OptimizerFiles(string dataDirectory)
 {
-    private const FileAttributes Excluded = FileAttributes.Directory | FileAttributes.ReparsePoint |
-        FileAttributes.System | FileAttributes.Offline | FileAttributes.ReadOnly | FileAttributes.Device |
-        FileAttributes.Hidden | (FileAttributes)0x00440000;
     private const uint ReadAttributes = 0x80;
     private const uint DeleteAccess = 0x10000;
     private const uint OpenReparsePoint = 0x00200000;
@@ -76,6 +73,12 @@ public sealed class OptimizerFiles(string dataDirectory)
         return relocation.Candidate.Bytes;
     }
 
+    internal static CleanupCandidate ReadPreview(string path)
+    {
+        using var handle = Open(path, 0x80000000, FileShare.None, OpenReparsePoint);
+        return Inspect(handle, path);
+    }
+
     public static IDisposable OpenDirectory(string path) => new DirectoryScope(path);
 
     public static async Task<string?> HashAsync(StorageItem item, CancellationToken token)
@@ -114,7 +117,7 @@ public sealed class OptimizerFiles(string dataDirectory)
     private static CleanupCandidate Inspect(SafeFileHandle file, string path)
     {
         if (!GetFileInformationByHandle(file, out var info)) throw Error("No se pudieron consultar los metadatos.");
-        if ((info.Attributes & Excluded) != 0 || info.Links != 1)
+        if (!OptimizerCleanupPreview.IsSuitable(info.Attributes) || info.Links != 1)
             throw new IOException("Windows informa que el archivo está protegido, redirigido o tiene varios enlaces.");
         long timestamp = ((long)info.WriteHigh << 32) | info.WriteLow;
         return new(path, ((long)info.SizeHigh << 32) | info.SizeLow, DateTime.FromFileTimeUtc(timestamp),

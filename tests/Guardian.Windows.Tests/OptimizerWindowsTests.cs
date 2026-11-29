@@ -57,6 +57,58 @@ public sealed class OptimizerWindowsTests
     }
 
     [Fact]
+    public void CleanupPreviewReadsOnlySupportedOldLocalFiles()
+    {
+        using var fixture = new OptimizerCleanupFixture();
+        var token = CancellationToken.None;
+        var rows = OptimizerCleanupPreview.Read(fixture.Root, fixture.Now, token);
+        Assert.Equal(3, rows.Count);
+        Assert.Equal(new long?[] { 17, 30, 27 }, rows.Select(r => r.Bytes));
+        Assert.All(rows, r => Assert.NotEmpty(r.Risk));
+        Assert.Equal(6, Directory.EnumerateFiles(fixture.Root, "*", SearchOption.AllDirectories).Count());
+        Assert.Throws<OperationCanceledException>(() =>
+            OptimizerCleanupPreview.Read(fixture.Root, fixture.Now, new CancellationToken(true)));
+    }
+
+    [Fact]
+    public void ProfileProtectsSelectedTargetsAndKnownWorkloads()
+    {
+        var app = new OptimizerProcess(123, "Optional", DateTime.UtcNow, @"C:\Fixture\Optional.exe",
+            100, 0, null, true);
+        Assert.True(OptimizerApplications.IsProfileCandidate(app));
+        Assert.False(OptimizerApplications.IsProfileCandidate(app, @"c:\fixture\OPTIONAL.exe"));
+        Assert.False(OptimizerApplications.IsProfileCandidate(app with { Path = @"C:\Fixture\pythonw.exe" }));
+        Assert.False(OptimizerApplications.IsProfileCandidate(app with { Path = @"C:\Fixture\EasyAntiCheat.exe" }));
+        Assert.False(OptimizerApplications.IsProfileCandidate(app with { CanClose = false }));
+    }
+
+    private sealed class OptimizerCleanupFixture : IDisposable
+    {
+        public string Root { get; } = Directory.CreateTempSubdirectory("optimizer-preview-").FullName;
+        public DateTime Now { get; } = DateTime.UtcNow;
+
+        public OptimizerCleanupFixture()
+        {
+            Place("Temp/old.tmp", 17, 35);
+            Place("Temp/young.tmp", 31, 1);
+            Place("Temp/excluded.safetensors", 23, 90);
+            Place("Microsoft/Windows/WER/ReportArchive/synthetic/Report.wer", 30, 45);
+            Place("D3DSCache/cache.bin", 27, 20);
+            Place("D3DSCache/session.json", 15, 20);
+        }
+
+        private void Place(string name, int bytes, int age)
+        {
+            string path = Path.GetFullPath(Path.Combine(Root, name));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, new byte[bytes]);
+            File.SetLastWriteTimeUtc(path, Now.AddDays(-age));
+        }
+
+        public void Dispose() => Directory.Delete(Root, recursive: true);
+    }
+
+    [Fact]
     public async Task NativeSensorsReportRealMemoryAndElapsedUptime()
     {
         using var sensors = new OptimizerSensors();

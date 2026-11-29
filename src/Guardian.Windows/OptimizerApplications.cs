@@ -11,7 +11,11 @@ using Microsoft.Win32.SafeHandles;
 namespace Guardian.Windows;
 
 public sealed record OptimizerProcess(int Pid, string Name, DateTime? Started, string? Path, long? PrivateBytes,
-    double? CpuPercent, double? GrowthMiB, bool CanClose);
+    double? CpuPercent, double? GrowthMiB, bool CanClose)
+{
+    public bool HasWindow { get; init; }
+    public double? SustainedCpu { get; init; }
+}
 public sealed record InstalledOptimizerApp(string Name, string? Publisher, string? Version, string? Installed,
     string? Location, long? Size);
 public sealed record StartupChange(string Name, string Command, RegistryValueKind Kind);
@@ -23,13 +27,14 @@ public sealed class OptimizerApplications
     private readonly string programs = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs");
     private static readonly int Session = ReadSession();
-    private readonly Dictionary<(int, DateTime), ProcessHistory> previous = [];
+    private readonly Dictionary<(int, DateTime), OptimizerProcessWindow> previous = [];
+    private readonly Dictionary<string, (long Time, bool Ordinary)> executableChecks = new(StringComparer.OrdinalIgnoreCase);
 
     public IReadOnlyList<OptimizerProcess> ReadProcesses(CancellationToken token)
     {
         var found = new List<OptimizerProcess>();
         var seen = new HashSet<(int, DateTime)>();
-        long timestamp = Stopwatch.GetTimestamp();
+        double timestamp = Stopwatch.GetElapsedTime(0).TotalSeconds;
         var processes = Process.GetProcesses();
         using var identity = WindowsIdentity.GetCurrent();
         try
@@ -44,13 +49,19 @@ public sealed class OptimizerApplications
                     long bytes = process.PrivateMemorySize64;
                     double total = process.TotalProcessorTime.TotalSeconds;
                     if (!previous.TryGetValue(key, out var history))
-                        previous[key] = history = new();
-                    var (cpu, growth) = history.Add(timestamp, total, bytes);
+                        previous[key] = history = new(Environment.ProcessorCount);
+                    var (cpu, sustained, growth) = history.Add(timestamp, total, bytes);
                     seen.Add(key);
                     using var handle = OpenProcess(0x1000, false, process.Id);
                     string? path = ReadImage(handle);
-                    bool canClose = CanClose(process, path) && IsCurrentUser(handle, identity.User);
-                    found.Add(new(process.Id, process.ProcessName, started, path, bytes, cpu, growth, canClose));
+                    bool window = process.SessionId == Session && process.MainWindowHandle != 0;
+                    bool canClose = window && process.Id != Environment.ProcessId && Session > 0 && path is not null &&
+                        IsCurrentUser(handle, identity.User) && IsOrdinaryForPreview(path);
+                    found.Add(new(process.Id, process.ProcessName, started, path, bytes, cpu, growth, canClose)
+                    {
+                        HasWindow = window,
+                        SustainedCpu = sustained
+                    });
                 }
                 catch (Exception error) when (error is Win32Exception or InvalidOperationException or UnauthorizedAccessException)
                 {
@@ -68,7 +79,28 @@ public sealed class OptimizerApplications
         return found.OrderByDescending(p => p.PrivateBytes).ToArray();
     }
 
-    public static bool RequestClose(OptimizerProcess request)
+    private bool IsOrdinaryForPreview(string path)
+    {
+        if (executableChecks.TryGetValue(path, out var cached) && Stopwatch.GetElapsedTime(cached.Time).TotalSeconds < 60)
+            return cached.Ordinary;
+        if (executableChecks.Count >= 512) executableChecks.Clear();
+        bool ordinary = IsOrdinaryExecutable(path);
+        executableChecks[path] = (Stopwatch.GetTimestamp(), ordinary);
+        return ordinary;
+    }
+
+    public static bool IsProfileCandidate(OptimizerProcess process, params string?[] protectedPaths)
+    {
+        if (!process.CanClose || process.Path is not { } path ||
+            protectedPaths.Any(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase))) return false;
+        string label = Path.GetFileNameWithoutExtension(path);
+        if (new[] { "python", "comfy", "blender", "unreal", "unity", "steam", "epic", "gog", "riot", "battle.net",
+            "anticheat", "anti-cheat", "ffmpeg", "obs", "dotnet", "msbuild", "ollama", "llama", "render", "cuda" }
+            .Any(name => label.Contains(name, StringComparison.OrdinalIgnoreCase))) return false;
+        return true;
+    }
+
+    public static bool RequestClose(OptimizerProcess request, bool checkActivity = false)
     {
         if (!request.CanClose || request.Started is null || request.Path is null) return false;
         try
@@ -80,6 +112,15 @@ public sealed class OptimizerApplications
             if (!IsCurrentUser(handle, identity.User) || process.StartTime.ToUniversalTime() != request.Started ||
                 !string.Equals(ReadImage(handle), request.Path, StringComparison.OrdinalIgnoreCase) ||
                 !CanClose(process, request.Path)) return false;
+            if (checkActivity)
+            {
+                TimeSpan before = process.TotalProcessorTime;
+                long start = Stopwatch.GetTimestamp();
+                Thread.Sleep(350);
+                process.Refresh();
+                double used = (process.TotalProcessorTime - before).TotalSeconds / Stopwatch.GetElapsedTime(start).TotalSeconds;
+                if (used > 0.25) return false;
+            }
             return process.CloseMainWindow();
         }
         catch (Exception error) when (error is Win32Exception or InvalidOperationException or ArgumentException) { return false; }
@@ -128,7 +169,8 @@ public sealed class OptimizerApplications
             string description = string.Join(" ", path, version.CompanyName, version.ProductName, version.FileDescription);
             return !new[] { "guardian", "microsoft defender", "msmpeng", "kaspersky", "security", "antivirus",
                 "anti-virus", "antimalware", "firewall", "crowdstrike", "sentinelone", "sophos", "eset",
-                "bitdefender", "avast", "malwarebytes", "norton", "mcafee", "trend micro" }
+                "bitdefender", "avast", "malwarebytes", "norton", "mcafee", "trend micro", "anticheat", "anti-cheat",
+                "battleye", "vgc", "xigncode", "gameguard" }
                 .Any(name => description.Contains(name, StringComparison.OrdinalIgnoreCase));
         }
         catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException) { return false; }
@@ -239,31 +281,4 @@ public sealed class OptimizerApplications
     [DllImport("advapi32.dll", ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool OpenProcessToken(SafeProcessHandle process, uint access, out SafeAccessTokenHandle token);
-
-    private sealed class ProcessHistory
-    {
-        private readonly Queue<(long Time, double Cpu, long Bytes)> samples = new();
-
-        public (double? Cpu, double? Growth) Add(long stamp, double cpu, long bytes)
-        {
-            double? usage = null;
-            if (samples.LastOrDefault() is var last && last.Time > 0)
-            {
-                double seconds = Stopwatch.GetElapsedTime(last.Time, stamp).TotalSeconds;
-                if (seconds is >= 1 and <= 35 && cpu >= last.Cpu)
-                    usage = Math.Clamp(100 * (cpu - last.Cpu) / (seconds * Environment.ProcessorCount), 0, 100);
-            }
-            if (samples.TryPeek(out var first) && Stopwatch.GetElapsedTime(first.Time, stamp).TotalSeconds > 150)
-                samples.Clear();
-            samples.Enqueue((stamp, cpu, bytes));
-            if (samples.Count > 12) samples.Dequeue();
-            var items = samples.ToArray();
-            double? growth = items.Length >= 5 &&
-                Stopwatch.GetElapsedTime(items[0].Time, stamp).TotalSeconds >= 20 &&
-                bytes - items[0].Bytes >= 64 * 1024 * 1024 &&
-                items.Zip(items.Skip(1)).All(p => p.First.Bytes <= p.Second.Bytes)
-                ? (bytes - items[0].Bytes) / (1024d * 1024) : null;
-            return (usage, growth);
-        }
-    }
 }

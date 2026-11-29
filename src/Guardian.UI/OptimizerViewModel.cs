@@ -26,11 +26,14 @@ public sealed partial class OptimizerViewModel(string dataPath) : ObservableObje
     private readonly List<OptimizerProcess> closePlan = [];
     private readonly CancellationTokenSource lifetime = new();
     private readonly System.Windows.Threading.DispatcherTimer timer = new();
+    private readonly System.Windows.Threading.DispatcherTimer idleRelease = new() { Interval = TimeSpan.FromSeconds(8) };
     private OptimizerSensors? sensors;
     private Task sampling = Task.CompletedTask;
     private Task operation = Task.CompletedTask;
     private bool active, stopping, opened;
     private int generation, sampleCount;
+    private string section = "OptimizerOverview";
+    private long lastHardwareRead;
     private StorageScan? scan;
     private StartupChange? pendingStartup;
     private CleanupCandidate? pendingFile;
@@ -66,6 +69,9 @@ public sealed partial class OptimizerViewModel(string dataPath) : ObservableObje
     [ObservableProperty] private StorageItem? selectedFile;
     [ObservableProperty] private DuplicateRow? selectedDuplicate;
     [ObservableProperty] private IReadOnlyList<CleanupCandidate> cleanupRows = [];
+    [ObservableProperty] private IReadOnlyList<CleanupRecommendation> cleanupRecommendations = [];
+    [ObservableProperty] private CleanupRecommendation? selectedRecommendation;
+    [ObservableProperty] private IReadOnlyList<OptimizerDisk> diskRows = [];
     [ObservableProperty] private CleanupCandidate? selectedCleanup;
     [ObservableProperty] private IReadOnlyList<OptimizerStartup> startupRows = [];
     [ObservableProperty] private OptimizerStartup? selectedStartup;
@@ -90,7 +96,7 @@ public sealed partial class OptimizerViewModel(string dataPath) : ObservableObje
         if (!active)
         {
             timer.Stop();
-            _ = ReleaseWhenIdleAsync(generation);
+            idleRelease.Start();
             return;
         }
 
@@ -98,15 +104,24 @@ public sealed partial class OptimizerViewModel(string dataPath) : ObservableObje
         {
             opened = true;
             timer.Tick += Tick;
+            idleRelease.Tick += ReleaseOnIdle;
             RefreshHistoryCommand.Execute(null);
         }
-        lastProcessRead = 0;
+        idleRelease.Stop();
         timer.Interval = Interval;
         timer.Start();
         StartSample();
     }
 
-    private TimeSpan Interval => TimeSpan.FromSeconds(QuietPresentation ? 10 : 3);
+    public void SetSection(string value)
+    {
+        if (section == value) return;
+        section = value;
+        timer.Interval = Interval;
+    }
+
+    private TimeSpan Interval => TimeSpan.FromSeconds(QuietPresentation ? 10 :
+        section is "OptimizerOverview" or "OptimizerMemory" or "OptimizerHardware" ? 3 : 6);
 
     private void Tick(object? sender, EventArgs e) => StartSample();
 
@@ -123,9 +138,10 @@ public sealed partial class OptimizerViewModel(string dataPath) : ObservableObje
                 Stopwatch.GetElapsedTime(lastProcessRead).TotalSeconds >= (QuietPresentation ? 20 : 8);
             bool driveDue = lastDriveRead == 0 || Stopwatch.GetElapsedTime(lastDriveRead).TotalSeconds >= 45;
             var token = lifetime.Token;
+            bool hardwareVisible = section == "OptimizerHardware";
             var result = await Task.Run(() =>
             {
-                var reading = (sensors ??= new OptimizerSensors()).Read(token);
+                var reading = (sensors ??= new OptimizerSensors()).Read(token, hardwareVisible);
                 return (reading, processes: processDue ? applications.ReadProcesses(token) : null,
                     drives: driveDue ? OptimizerSensors.ReadDrives() : null);
             }, token);
@@ -145,14 +161,16 @@ public sealed partial class OptimizerViewModel(string dataPath) : ObservableObje
             sampleCount++;
             if (sampleCount == 1 && Status.StartsWith("Las mediciones", StringComparison.Ordinal))
                 Status = "Medición local. Los contadores de tasa necesitan dos muestras.";
-            Apply(result.reading);
+            Apply(result.reading, hardwareVisible);
         }
         catch (OperationCanceledException) { }
         catch (Exception error) when (Expected(error)) { Status = $"No se pudo leer la muestra ({error.GetType().Name})."; }
     }
 
-    private async Task ReleaseWhenIdleAsync(int version)
+    private async void ReleaseOnIdle(object? sender, EventArgs e)
     {
+        idleRelease.Stop();
+        int version = generation;
         await sampling;
         await operation;
         if (version != generation || active) return;
@@ -166,6 +184,8 @@ public sealed partial class OptimizerViewModel(string dataPath) : ObservableObje
         SetPresentation(false);
         timer.Stop();
         timer.Tick -= Tick;
+        idleRelease.Stop();
+        idleRelease.Tick -= ReleaseOnIdle;
         await lifetime.CancelAsync();
         await sampling;
         await operation;
@@ -173,7 +193,7 @@ public sealed partial class OptimizerViewModel(string dataPath) : ObservableObje
         lifetime.Dispose();
     }
 
-    private void Apply(OptimizerReading reading)
+    private void Apply(OptimizerReading reading, bool hardwareDetail = true)
     {
         var m = reading.Sample;
         samples.Enqueue(m);
@@ -182,11 +202,18 @@ public sealed partial class OptimizerViewModel(string dataPath) : ObservableObje
         RamUsage = m.RamPercent;
         ProfileSummary = $"CPU {Percent(m.Cpu)} · RAM disponible {Bytes(m.RamAvailable)} · GPU {Percent(m.Gpu)} · " +
             $"VRAM dedicada {Bytes(m.DedicatedGpuMemory)} · Disco {Rate(m.DiskRead)} lectura / {Rate(m.DiskWrite)} escritura";
-        CpuTrend = samples.Select(x => x.Cpu).ToArray();
-        RamTrend = samples.Select(x => x.RamPercent).ToArray();
-        GpuTrend = samples.Select(x => x.Gpu).ToArray();
-        DiskTrend = samples.Select(x => x.DiskActive).ToArray();
-        Processors = reading.LogicalProcessors;
+        if (section == "OptimizerOverview")
+        {
+            CpuTrend = samples.Select(x => x.Cpu).ToArray();
+            RamTrend = samples.Select(x => x.RamPercent).ToArray();
+        }
+        if (hardwareDetail)
+        {
+            GpuTrend = samples.Select(x => x.Gpu).ToArray();
+            DiskTrend = samples.Select(x => x.DiskActive).ToArray();
+            Processors = reading.LogicalProcessors;
+            DiskRows = m.Disks;
+        }
         Metrics =
         [
             new("CPU total", Percent(m.Cpu), "PDH · Processor Information / GetSystemTimes"),
@@ -206,7 +233,16 @@ public sealed partial class OptimizerViewModel(string dataPath) : ObservableObje
             new("Procesos visibles", allProcesses.Count.ToString(CultureInfo.CurrentCulture), "Windows · inventario local"),
             new("Procesadores lógicos", Processors.Count == 0 ? "No disponible" : Processors.Count.ToString(CultureInfo.CurrentCulture), "PDH · Processor Information")
         ];
-        Findings = OptimizationDiagnosis.Analyze(samples.ToArray(), Drives);
+        UpdateDiagnosis();
+    }
+
+    private void UpdateDiagnosis()
+    {
+        var loads = allProcesses.Select(p => new OptimizerProcessLoad(p.Name, p.Pid, p.SustainedCpu,
+            p.PrivateBytes, p.GrowthMiB, p.HasWindow)).ToArray();
+        var temps = lastHardwareRead != 0 && Stopwatch.GetElapsedTime(lastHardwareRead).TotalSeconds < 60
+            ? HardwareRows.Select(row => row.Temperature).OfType<OptimizerTemperature>().ToArray() : [];
+        Findings = OptimizationDiagnosis.Analyze(samples.ToArray(), Drives, loads, temps);
     }
 
     private static string Number(double? value, string unit) => value.HasValue ? $"{value.Value:N1}{unit}" : "No disponible";
@@ -319,6 +355,26 @@ public sealed partial class OptimizerViewModel(string dataPath) : ObservableObje
     });
 
     [RelayCommand]
+    private Task PreviewWindowsCleanupAsync() => RunAsync(async token =>
+    {
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        CleanupRecommendations = await Task.Run(() => OptimizerCleanupPreview.Read(local, DateTime.UtcNow, token), token);
+        SelectedRecommendation = CleanupRecommendations.FirstOrDefault();
+        Status = "Vista previa de Windows actualizada. Los tamaños son estimaciones de los candidatos visibles.";
+    });
+
+    [RelayCommand]
+    private void ReviewWindowsCleanup()
+    {
+        if (Busy || SelectedRecommendation is not { Bytes: > 0 } row) return;
+        if (!Confirm($"{row.Category} · {Bytes(row.Bytes.Value)} visibles{Environment.NewLine}{row.Location}" +
+            $"{Environment.NewLine}{Environment.NewLine}{row.Risk}{Environment.NewLine}" +
+            "Abre Windows para revisar sus propias categorías y confirmar allí solo lo que quieras eliminar.",
+            "Revisar limpieza de Windows")) return;
+        OpenSettings("Cleanup");
+    }
+
+    [RelayCommand]
     private Task RefreshStartupAsync() => RunAsync(async token =>
     {
         StartupRows = await Task.Run(applications.ReadStartup, token);
@@ -352,7 +408,14 @@ public sealed partial class OptimizerViewModel(string dataPath) : ObservableObje
     [RelayCommand]
     private Task RefreshHardwareAsync() => RunAsync(async token =>
     {
+        if (lastHardwareRead != 0 && Stopwatch.GetElapsedTime(lastHardwareRead).TotalSeconds < 20)
+        {
+            Status = "Consulta local de hardware reciente. Vuelve a consultar después de 20 segundos.";
+            return;
+        }
         HardwareRows = await OptimizerHardware.ReadAsync(token);
+        lastHardwareRead = Stopwatch.GetTimestamp();
+        UpdateDiagnosis();
         Status = HardwareRows.Count > 0 ? "Consulta local de hardware completada."
             : "Windows no expuso datos de hardware o agotó el tiempo de consulta.";
     });
@@ -422,6 +485,7 @@ public sealed partial class OptimizerViewModel(string dataPath) : ObservableObje
         string? uri = category switch
         {
             "Storage" => "ms-settings:storagesense",
+            "Cleanup" => "ms-settings:storagerecommendations",
             "Startup" => "ms-settings:startupapps",
             "Apps" => "ms-settings:appsfeatures",
             "Game" => "ms-settings:gaming-gamemode",

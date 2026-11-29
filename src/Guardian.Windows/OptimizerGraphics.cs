@@ -7,28 +7,29 @@ internal static class OptimizerGraphics
     private const int NotFound = unchecked((int)0x887A0002);
     private static readonly Guid Factory1 = new("770AAE78-F26F-4DBA-A829-253C83D1B387");
 
-    public static ulong? DedicatedCapacity()
+    public static Dictionary<string, ulong> DedicatedCapacity()
     {
         var id = Factory1;
-        if (CreateDXGIFactory1(ref id, out nint factory) < 0 || factory == 0) return null;
+        if (CreateDXGIFactory1(ref id, out nint factory) < 0 || factory == 0) return [];
         try
         {
-            ulong capacity = 0;
+            var capacity = new Dictionary<string, ulong>(StringComparer.OrdinalIgnoreCase);
             var enumerate = Method<EnumerateAdapter>(factory, 12); // IDXGIFactory1::EnumAdapters1
             for (uint index = 0; index < 32; index++)
             {
                 int result = enumerate(factory, index, out nint adapter);
                 if (result == NotFound) break;
-                if (result < 0 || adapter == 0) return null;
+                if (result < 0 || adapter == 0) return [];
                 try
                 {
                     var describe = Method<DescribeAdapter>(adapter, 10); // IDXGIAdapter1::GetDesc1
                     if (describe(adapter, out var details) >= 0 && (details.Flags & 3) == 0)
-                        capacity += details.DedicatedVideoMemory;
+                        capacity[$"luid_0x{unchecked((uint)details.AdapterLuidHigh):x8}_0x{details.AdapterLuidLow:x8}"] =
+                            details.DedicatedVideoMemory;
                 }
                 finally { Marshal.Release(adapter); }
             }
-            return capacity > 0 ? capacity : null;
+            return capacity;
         }
         finally { Marshal.Release(factory); }
     }

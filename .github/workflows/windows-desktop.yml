@@ -2,7 +2,7 @@ name: Validar el escritorio de Guardian PC Pro 0.6.0
 
 on:
   push:
-    branches: [guardian-0.6-validacion-final, guardian-0.6-auditoria-nube, guardian-optimizer]
+    branches: [guardian-0.6-validacion-final, guardian-0.6-auditoria-nube, guardian-optimizer, guardian-optimizer-fase-2]
     paths:
       - .github/workflows/windows-desktop.yml
       - scripts/Prepare-DesktopValidation.ps1
@@ -10,6 +10,8 @@ on:
       - scripts/GuardianDesktopNative.cs
       - scripts/Invoke-DesktopAudit.ps1
       - scripts/Invoke-OptimizerDesktop.ps1
+      - scripts/Invoke-OptimizerPhase2.ps1
+      - scripts/Compare-OptimizerPerformance.ps1
       - scripts/Compare-DesktopEvidence.ps1
       - scripts/Plot-GuardianPerformance.ps1
       - src/**
@@ -24,11 +26,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        perfil: [interaccion, estabilidad]
+        perfil: ${{ fromJSON(github.ref_name == 'guardian-optimizer-fase-2' && '["interaccion","estabilidad","base"]' || '["interaccion","estabilidad"]') }}
     runs-on: windows-2025
-    timeout-minutes: 37
+    timeout-minutes: 42
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Descargar y comprobar el ZIP original
         env:
           ARTIFACT_READ_TOKEN: ${{ github.token }}
@@ -39,15 +43,25 @@ jobs:
       - name: Preparar el portable con la corrección de arranque
         shell: pwsh
         run: |
-          ./scripts/Publish-Windows.ps1
-          $zip = 'artifacts/GuardianPCPro-Portable-x64.zip'
+          $source = (Get-Location).Path
+          $commit = $env:GITHUB_SHA
+          if ('${{ matrix.perfil }}' -eq 'base') {
+              $source = "$env:RUNNER_TEMP/guardian-base-optimizer"
+              $commit = '12f1f4972611c761e87aaedead3ed6ee4d3ae4f7'
+              git worktree add --detach "$source" "$commit"
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          Push-Location "$source"
+          try { ./scripts/Publish-Windows.ps1 }
+          finally { Pop-Location }
+          $zip = "$source/artifacts/GuardianPCPro-Portable-x64.zip"
           $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ((Get-Content -LiteralPath 'artifacts/SHA256SUMS.txt') -ne "$hash  GuardianPCPro-Portable-x64.zip") {
+          if ((Get-Content -LiteralPath "$source/artifacts/SHA256SUMS.txt") -ne "$hash  GuardianPCPro-Portable-x64.zip") {
               throw 'No coincide el SHA-256 del portable corregido.'
           }
           Expand-Archive -LiteralPath $zip -DestinationPath "$env:RUNNER_TEMP/guardian-desktop-corrected"
           [ordered]@{
-              commitAplicacion = $env:GITHUB_SHA
+              commitAplicacion = $commit
               sha256Portable = $hash
               origen = 'Publicación autocontenida del commit probado en Windows'
           } | ConvertTo-Json | Set-Content -Encoding UTF8 "$env:RUNNER_TEMP/guardian-desktop-evidence/paquete-corregido.json"
@@ -58,7 +72,11 @@ jobs:
         shell: pwsh
         run: |
           $mode = if ('${{ matrix.perfil }}' -eq 'estabilidad') { @('-StabilitySeconds', '900', '-SkipInteractions', '-MixedStability') } else { @('-StabilitySeconds', '20') }
-          if ($env:GITHUB_REF_NAME -eq 'guardian-optimizer') { $mode += '-Optimizer' }
+          if ($env:GITHUB_REF_NAME -eq 'guardian-optimizer-fase-2') {
+              $mode = if ('${{ matrix.perfil }}' -eq 'interaccion') { @('-StabilitySeconds', '20', '-Optimizer', '-OptimizerPhase2') }
+              else { @('-StabilitySeconds', '1200', '-SkipInteractions', '-OptimizerBenchmark') }
+          }
+          elseif ($env:GITHUB_REF_NAME -eq 'guardian-optimizer') { $mode += '-Optimizer' }
           & powershell.exe -NoProfile -NonInteractive -Sta -File ./scripts/Test-DesktopCloud.ps1 -Portable "$env:RUNNER_TEMP/guardian-desktop-corrected" -OutputDirectory "$env:RUNNER_TEMP/guardian-desktop-evidence" @mode
           if ($LASTEXITCODE) { throw "La validación de ejecución devolvió $LASTEXITCODE. Consulta el informe." }
       - name: Graficar el consumo de RAM y CPU
@@ -88,3 +106,25 @@ jobs:
             docs/SECURITY.md
           if-no-files-found: error
           compression-level: 2
+
+  comparacion:
+    if: github.ref_name == 'guardian-optimizer-fase-2'
+    needs: desktop
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: GuardianPCPro-0.6.0-base
+          path: evidence/base
+      - uses: actions/download-artifact@v4
+        with:
+          name: GuardianPCPro-0.6.0-estabilidad
+          path: evidence/candidate
+      - shell: pwsh
+        run: ./scripts/Compare-OptimizerPerformance.ps1 -Base evidence/base -Candidate evidence/candidate -Output evidence/comparison
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Guardian-Optimizer-fase-2-comparacion
+          path: evidence/comparison/
+          if-no-files-found: error

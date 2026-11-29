@@ -75,6 +75,48 @@ public sealed class OptimizerTests
         }
     }
 
+    [Fact]
+    public void DiagnosisDistinguishesSlowDiskBusyGpuAndMatchedVideoMemory()
+    {
+        var start = DateTimeOffset.UtcNow;
+        var samples = Enumerable.Range(0, 3).Select(i => Sample(start.AddSeconds(i * 3)) with
+        {
+            RamAvailable = 8, Committed = 92, PageReads = 58,
+            Disks = [new("0 C:", 92, 2), new("1 D:", 10, 28)],
+            Gpu = 96, MaximumVramFraction = 0.97
+        }).ToArray();
+        var findings = OptimizationDiagnosis.Analyze(samples, [],
+            [new("Render de prueba", 200, 36, 512 * 1024 * 1024, 85, false)],
+            [new("GPU sintética", "Fuente de prueba", 89, 87), new("Disco sintético", "Fuente de prueba", 40, 70)]);
+        Assert.Contains(findings, f => f.Evidence.Contains("0 C:") && f.Evidence.Contains("actividad") && !f.Evidence.Contains("latencia"));
+        Assert.Contains(findings, f => f.Evidence.Contains("1 D:") && f.Evidence.Contains("latencia") && !f.Evidence.Contains("actividad"));
+        Assert.Contains(findings, f => f.Evidence.Contains("motor gráfico"));
+        Assert.Contains(findings, f => f.Evidence.Contains("VRAM"));
+        Assert.Contains(findings, f => f.Evidence.Contains("89 °C"));
+        Assert.DoesNotContain(findings, f => f.Evidence.Contains("40 °C"));
+        Assert.Contains(findings, f => f.Evidence.Contains("PID 200") && f.Evidence.Contains("ventana"));
+        Assert.Contains(findings, f => f.Evidence.Contains("aumentó 85 MiB"));
+        Assert.DoesNotContain(OptimizationDiagnosis.Analyze(samples.Select(s => s with
+            { MaximumVramFraction = null, DedicatedGpuMemory = ulong.MaxValue }).ToArray(), []),
+            f => f.Evidence.Contains("VRAM"));
+    }
+
+    [Fact]
+    public void PrivateGrowthRequiresFrequentSamplesAndToleratesSmallReleases()
+    {
+        var history = new OptimizerProcessWindow(4);
+        const int mib = 1024 * 1024;
+        Assert.Null(history.Add(1, 0, 300 * mib).GrowthMiB);
+        history.Add(7, 5, 330 * mib);
+        history.Add(13, 11, 360 * mib);
+        history.Add(19, 17, 355 * mib);
+        var increase = history.Add(25, 23, 390 * mib);
+        Assert.Equal(90d, increase.GrowthMiB);
+        Assert.InRange(Assert.IsType<double>(increase.Sustained), 23, 25);
+        Assert.Null(history.Add(31, 30, 330 * mib).GrowthMiB);
+        Assert.Null(history.Add(85, 30, 600 * mib).GrowthMiB);
+    }
+
     private static OptimizerSample Sample(DateTimeOffset time) =>
         new(time, 20, 100, 60, 30, 100, 100, null, null, null, null, null, null, null, null, null, null, null, TimeSpan.Zero);
 }

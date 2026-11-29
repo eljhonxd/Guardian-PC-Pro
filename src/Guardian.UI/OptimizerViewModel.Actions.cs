@@ -54,6 +54,7 @@ public sealed partial class OptimizerViewModel
     private void ClearPlanCore()
     {
         closePlan.Clear();
+        profileRequests.Clear();
         pendingFile = null;
         pendingStartup = null;
         UpdatePlan();
@@ -94,8 +95,11 @@ public sealed partial class OptimizerViewModel
                 results.Add(await PerformAsync(NewRecord($"Cierre de {app.Name}", "Cierre normal confirmado por el usuario",
                     $"PID {app.Pid}; memoria privada {Bytes((ulong?)app.PrivateBytes)}"), async () =>
                 {
-                    if (!await Task.Run(() => OptimizerApplications.RequestClose(app)))
-                        return "Windows no aceptó la solicitud o la identidad de la aplicación cambió.";
+                    bool protectedCheck = profileRequests.Contains((app.Pid, app.Started)) || QuietPresentation;
+                    if (protectedCheck && !OptimizerApplications.IsProfileCandidate(app, GamingTarget, ProductivityTarget))
+                        return "Guardian conservó la aplicación porque coincide con una carga de trabajo protegida.";
+                    if (!await Task.Run(() => OptimizerApplications.RequestClose(app, protectedCheck)))
+                        return "No se efectuó el cierre. Revisa la actividad reciente, los permisos y la identidad de la aplicación.";
                     await Task.Delay(850);
                     return StillRunning(app)
                         ? "Solicitud enviada. La aplicación sigue abierta o requiere guardar su trabajo."
@@ -221,7 +225,10 @@ public sealed partial class OptimizerViewModel
 
     private static string FormatComparison(OptimizerSample before, OptimizerSample? after) =>
         $"Antes → después. RAM disponible: {Bytes(before.RamAvailable)} → {Bytes(after?.RamAvailable)}. " +
-        $"CPU: {Percent(before.Cpu)} → {Percent(after?.Cpu)}. Dos instantes no atribuyen por sí solos un cambio de rendimiento.";
+        $"CPU: {Percent(before.Cpu)} → {Percent(after?.Cpu)}. " +
+        $"Memoria comprometida: {Bytes(before.Committed)} → {Bytes(after?.Committed)}. " +
+        $"Lecturas de paginación: {Number(before.PageReads, " lect/s")} → {Number(after?.PageReads, " lect/s")}. " +
+        "Dos instantes no atribuyen por sí solos un cambio de rendimiento.";
 
     private static bool Confirm(string prompt, string title) =>
         MessageBox.Show(Application.Current.MainWindow, prompt, title, MessageBoxButton.YesNo,

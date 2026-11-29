@@ -5,6 +5,8 @@
     [switch]$MixedStability,
     [switch]$NotificationProbe,
     [switch]$Optimizer,
+    [switch]$OptimizerPhase2,
+    [switch]$OptimizerBenchmark,
     [switch]$SkipInteractions
 )
 $ErrorActionPreference = 'Stop'
@@ -223,12 +225,49 @@ function Observe-Stability([int]$Duration) {
     $previousTime = 0.0
     $previousCpu = $null
     $phase = 'visible-activa'
+    $nextScan = 0.0
+    $scans = 0
+    if ($OptimizerBenchmark -and $script:captureAvailable) {
+        Open-Section 'Optimización'
+        $phase = 'optimizer-abierto'
+        [void](Save-Png $script:main 'rendimiento-optimizer-abierto')
+    }
     $dataDirectory = Join-Path $env:LOCALAPPDATA 'GuardianPCPro'
     do {
         $script:appProcess.Refresh()
         if ($script:appProcess.HasExited) { throw "Guardian se cerró tras $([int]$meter.Elapsed.TotalSeconds) segundos." }
         $seconds = $meter.Elapsed.TotalSeconds
-        if ($MixedStability -and $script:captureAvailable) {
+        if ($OptimizerBenchmark -and $script:captureAvailable) {
+            if ($phase -eq 'optimizer-abierto' -and $seconds -ge $Duration / 4) {
+                Open-Section 'Panel principal'
+                $phase = 'optimizer-cerrado'
+            }
+            if ($phase -eq 'optimizer-cerrado' -and $seconds -ge $Duration / 2) {
+                [GuardianDesktopNative]::Show($script:mainHandle, 6)
+                [void](Wait-Until { [GuardianDesktopNative]::IsIconic($script:mainHandle) } 'No se minimizó.')
+                $phase = 'minimizada'
+            }
+            if ($phase -eq 'minimizada' -and $seconds -ge 3 * $Duration / 4) {
+                [GuardianDesktopNative]::Show($script:mainHandle, 9)
+                Focus-Window $script:mainHandle
+                Open-Section 'Optimización'
+                Open-Detail 'Almacenamiento'
+                Toggle-Ui $script:main 'Comprobar duplicados con SHA-256' 'On'
+                $phase = 'analisis-repetidos'
+                $nextScan = $seconds
+            }
+            if ($phase -eq 'analisis-repetidos' -and $seconds -ge $nextScan -and $seconds + 20 -lt $Duration) {
+                Choose-Folder $script:benchmarkFolder 'Elegir carpeta y analizar'
+                $field = Wait-Until {
+                    $control = Find-Control $script:main '' $controlType::Text 'OptimizerStatus' -Visible
+                    if ($control -and $control.Current.Name -like 'Examinadas 64 entradas.*') { $control }
+                } 'No terminó el análisis sintético de 64 archivos.' 35
+                $scans++
+                if ($scans -eq 1) { [void](Save-Png $script:main 'rendimiento-optimizer-analisis') }
+                $nextScan = $seconds + 55
+            }
+        }
+        elseif ($MixedStability -and $script:captureAvailable) {
             if ($phase -eq 'visible-activa' -and $seconds -ge $Duration / 3) {
                 [GuardianDesktopNative]::Show($script:mainHandle, 6)
                 [void](Wait-Until { [GuardianDesktopNative]::IsIconic($script:mainHandle) } 'No se minimizó.')
@@ -274,7 +313,11 @@ function Observe-Stability([int]$Duration) {
             Start-Sleep -Milliseconds ([int][Math]::Ceiling(1000 * $nextDelay))
         }
     } while ($seconds -lt $Duration)
-    if ($MixedStability -and $script:captureAvailable) {
+    if ($OptimizerBenchmark -and $script:captureAvailable) {
+        if ($scans -lt 2) { throw 'La sesión no completó dos análisis sintéticos o más.' }
+        Add-Result 'Análisis repetidos durante la sesión' 'PASA' "$scans análisis de 64 archivos sintéticos de 2 MiB."
+    }
+    elseif ($MixedStability -and $script:captureAvailable) {
         Press-UiButton $script:main 'Reanudar'
         [void](Assert-Visible $script:main 'Pausar' $controlType::Button)
     }
@@ -283,6 +326,15 @@ function Observe-Stability([int]$Duration) {
 
 $fixture = Join-Path $env:RUNNER_TEMP 'GuardianFixture-Cloud'
 [void](New-Item -ItemType Directory -Path $fixture -Force)
+if ($OptimizerBenchmark) {
+    $script:benchmarkFolder = Join-Path $env:RUNNER_TEMP 'GuardianOptimizer-Benchmark'
+    [void](New-Item -ItemType Directory -Path $script:benchmarkFolder -Force)
+    $content = [byte[]]::new(2MB)
+    for ($i = 0; $i -lt 64; $i++) {
+        $content[0] = [byte]($i % 4)
+        [IO.File]::WriteAllBytes((Join-Path $script:benchmarkFolder ("sintetico-{0:D2}.dat" -f $i)), $content)
+    }
+}
 [void](New-Item -ItemType Directory -Path (Join-Path $OutputDirectory 'capturas') -Force)
 $startup = [ordered]@{ procesoMs=$null; ventanaPrincipalMs=$null; asistenteMs=$null; salida=$null; cierreForzado=$false }
 $failure = $null
@@ -498,6 +550,10 @@ try {
             if ($Optimizer) {
                 . (Join-Path $PSScriptRoot 'Invoke-OptimizerDesktop.ps1')
                 Invoke-OptimizerDesktop
+                if ($OptimizerPhase2) {
+                    . (Join-Path $PSScriptRoot 'Invoke-OptimizerPhase2.ps1')
+                    Invoke-OptimizerPhase2
+                }
             }
         }
         if ($NotificationProbe) {
@@ -508,9 +564,9 @@ try {
         Open-Section 'Panel principal'
         [void](Assert-Visible $script:main 'Pausar' $controlType::Button)
         Add-Result 'Estabilidad y consumo real' 'PASA' (Observe-Stability $StabilitySeconds)
-        if ($StabilitySeconds -eq 900) {
+        if ($StabilitySeconds -ge 900) {
             [void](Assert-Visible $script:main 'Pausar' $controlType::Button)
-            Add-Result 'Respuesta al terminar 15 minutos' 'PASA' 'UI Automation siguió identificando el control después de la última muestra.'
+            Add-Result 'Respuesta al terminar la sesión de estabilidad' 'PASA' 'UI Automation siguió identificando el control después de la última muestra.'
         }
         $closeWatch = [Diagnostics.Stopwatch]::StartNew()
         [GuardianDesktopNative]::Close($script:mainHandle)
