@@ -130,6 +130,8 @@ public static class GuardianDesktopNative
     [DllImport("advapi32.dll")] private static extern IntPtr GetSidSubAuthorityCount(IntPtr sid);
     [DllImport("advapi32.dll")] private static extern IntPtr GetSidSubAuthority(IntPtr sid, uint index);
 
+    [DllImport("user32.dll")] public static extern uint GetGuiResources(IntPtr process, uint flags);
+
     public static int IntegrityLevel(int pid)
     {
         IntPtr process = OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION

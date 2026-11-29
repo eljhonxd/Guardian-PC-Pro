@@ -110,11 +110,11 @@ jobs:
           }
 
       - name: Auditar las dependencias y generar el inventario de la distribución
-        if: github.ref_name == 'guardian-validacion-integral'
+        if: (github.ref_name == 'guardian-validacion-integral' || github.ref_name == 'guardian-estabilidad-final')
         shell: pwsh
         run: ./scripts/Audit-GuardianDelivery.ps1 -Output artifacts/auditoria
       - uses: actions/upload-artifact@v4
-        if: always() && github.ref_name == 'guardian-validacion-integral'
+        if: always() && (github.ref_name == 'guardian-validacion-integral' || github.ref_name == 'guardian-estabilidad-final')
         with:
           name: GuardianPCPro-SBOM-y-dependencias
           path: artifacts/auditoria/

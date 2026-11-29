@@ -309,14 +309,20 @@ public sealed partial class MainViewModel(LocalStore store, MonitoringSession mo
     public void SetPresentationSection(string? section)
     {
         activeSection = section;
-        if (presentationActive) SetPresentationActive(true);
+        if (presentationActive) RefreshPresentation();
         if (section == "Diagnóstico de sensores") RefreshDiagnosticsOnEntry();
     }
 
     public void SetPresentationActive(bool active)
     {
+        if (presentationActive == active) return;
         presentationActive = active;
-        if (!active || disposed || lifetime.IsCancellationRequested) return;
+        if (active) RefreshPresentation();
+    }
+
+    private void RefreshPresentation()
+    {
+        if (disposed || lifetime.IsCancellationRequested) return;
         if (latest is { } snapshot) ApplySnapshot(snapshot);
         if (activeSection == "Monitor de archivos") LiveFileEvents = auditBuffer.Reverse().ToArray();
         if (WatchingView) UpdateSelectedAppReads();

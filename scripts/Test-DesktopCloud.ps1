@@ -1,8 +1,9 @@
 ﻿param(
     [Parameter(Mandatory)][string]$Portable,
     [Parameter(Mandatory)][string]$OutputDirectory,
-    [ValidateRange(20,20700)][int]$StabilitySeconds = 900,
+    [ValidateRange(20,21600)][int]$StabilitySeconds = 900,
     [switch]$MixedStability,
+    [switch]$ResourceStudy,
     [switch]$NotificationProbe,
     [switch]$Optimizer,
     [switch]$OptimizerPhase2,
@@ -591,7 +592,13 @@ try {
         Focus-Window $script:mainHandle
         Open-Section 'Panel principal'
         [void](Assert-Visible $script:main 'Pausar' $controlType::Button)
-        Add-Result 'Estabilidad y consumo real' 'PASA' (Observe-Stability $StabilitySeconds)
+        if ($ResourceStudy) {
+            . (Join-Path $PSScriptRoot 'Invoke-OptimizerDesktop.ps1')
+            . (Join-Path $PSScriptRoot 'Invoke-VaultDesktop.ps1')
+            . (Join-Path $PSScriptRoot 'Invoke-ResourceStudy.ps1')
+            Add-Result 'Estabilidad y consumo real' 'PASA' (Invoke-ResourceStudy $StabilitySeconds)
+        }
+        else { Add-Result 'Estabilidad y consumo real' 'PASA' (Observe-Stability $StabilitySeconds) }
         if ($StabilitySeconds -ge 900) {
             [void](Assert-Visible $script:main 'Pausar' $controlType::Button)
             Add-Result 'Respuesta al terminar la sesión de estabilidad' 'PASA' 'UI Automation siguió identificando el control después de la última muestra.'

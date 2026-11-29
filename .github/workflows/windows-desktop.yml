@@ -2,7 +2,7 @@ name: Validar el escritorio de Guardian PC Pro 0.6.0
 
 on:
   push:
-    branches: [guardian-0.6-validacion-final, guardian-0.6-auditoria-nube, guardian-optimizer, guardian-optimizer-fase-2, guardian-vault, guardian-validacion-integral]
+    branches: [guardian-0.6-validacion-final, guardian-0.6-auditoria-nube, guardian-optimizer, guardian-optimizer-fase-2, guardian-vault, guardian-validacion-integral, guardian-estabilidad-final]
     paths:
       - .github/workflows/windows-desktop.yml
       - scripts/Prepare-DesktopValidation.ps1
@@ -74,7 +74,7 @@ jobs:
               $mode = if ('${{ matrix.perfil }}' -eq 'interaccion') { @('-StabilitySeconds', '20', '-Optimizer', '-OptimizerPhase2') }
               else { @('-StabilitySeconds', '1200', '-SkipInteractions', '-OptimizerBenchmark') }
           }
-          elseif ($env:GITHUB_REF_NAME -eq 'guardian-validacion-integral') {
+          elseif ($env:GITHUB_REF_NAME -in 'guardian-validacion-integral','guardian-estabilidad-final') {
               $seconds = if ($env:HOUR_TEST -eq 'true') { '3600' } else { '900' }
               $mode = if ('${{ matrix.perfil }}' -eq 'interaccion') { @('-StabilitySeconds', '20', '-Optimizer', '-OptimizerPhase2', '-Vault', '-VaultIntegral') }
               else { @('-StabilitySeconds', $seconds, '-SkipInteractions', '-MixedStability', '-VaultMeasure', '-VaultIntegral') }

@@ -1,0 +1,82 @@
+name: Guardian · Estabilidad y tipos de recursos
+on:
+  push:
+    branches: [guardian-estabilidad-final]
+    paths: ['.github/workflows/windows-resources.yml','scripts/Invoke-ResourceStudy.ps1','scripts/Test-DesktopCloud.ps1','src/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { perfil: base-15m, segundos: 900 }
+          - { perfil: candidato-15m, segundos: 900 }
+          - { perfil: candidato-1h, segundos: 3600 }
+          - { perfil: candidato-3h, segundos: 10800 }
+          - { perfil: candidato-maximo, segundos: 0 }
+    runs-on: windows-2025
+    timeout-minutes: 360
+    steps:
+      - name: Registrar el inicio del trabajo
+        run: '"RESOURCE_JOB_START=" + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() >> $env:GITHUB_ENV'
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        if: matrix.perfil != 'base-15m'
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-go@v6
+        if: matrix.perfil != 'base-15m'
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: tools/guardian-vault/go.sum
+      - name: Preparar aplicación y diagnóstico firmado de Sysinternals
+        env:
+          ARTIFACT_READ_TOKEN: ${{ github.token }}
+        run: |
+          $output = "$env:RUNNER_TEMP/guardian-desktop-evidence"
+          New-Item -ItemType Directory -Force $output | Out-Null
+          if ('${{ matrix.perfil }}' -eq 'base-15m') {
+              ./scripts/Prepare-DesktopValidation.ps1 -Commit de18212968b3183c191eadd3cf10687bc26d94e4 -RunId 46277206611 -ArtifactId 15317046195
+              $portable = "$env:RUNNER_TEMP/guardian-desktop-portable"
+          } else {
+              ./scripts/Publish-Windows.ps1
+              $portable = (Resolve-Path artifacts/win-x64).Path
+          }
+          $file = "$env:RUNNER_TEMP/Handle.zip"
+          Invoke-WebRequest https://download.sysinternals.com/files/Handle.zip -OutFile $file -MaximumRetryCount 3
+          Expand-Archive $file "$env:RUNNER_TEMP/handle-tool"
+          $tool = "$env:RUNNER_TEMP/handle-tool/handle64.exe"
+          $sig = Get-AuthenticodeSignature $tool
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'No se pudo autenticar Handle.' }
+          "GUARDIAN_PORTABLE=$portable" >> $env:GITHUB_ENV
+          "GUARDIAN_HANDLE_TOOL=$tool" >> $env:GITHUB_ENV
+          Get-FileHash $tool | Select-Object Hash | ConvertTo-Json > "$output/handle-tool.json"
+      - name: Medir la sesión continua en un único proceso
+        run: |
+          $seconds = ${{ matrix.segundos }}
+          if ($seconds -eq 0) {
+              # Hosted runner limit is six hours including checkout, startup, graph and upload.
+              $seconds = 21600 - ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - [long]$env:RESOURCE_JOB_START) - 210
+          }
+          $output = "$env:RUNNER_TEMP/guardian-desktop-evidence"
+          [ordered]@{ checkout=$env:GITHUB_SHA; perfil='${{ matrix.perfil }}'; segundosSolicitados=$seconds } | ConvertTo-Json > "$output/ensayo.json"
+          & powershell.exe -NoProfile -NonInteractive -Sta -File ./scripts/Test-DesktopCloud.ps1 -Portable $env:GUARDIAN_PORTABLE -OutputDirectory $output -SkipInteractions -ResourceStudy -StabilitySeconds $seconds
+          exit $LASTEXITCODE
+      - name: Graficar mediciones
+        if: always()
+        run: |
+          $dir = "$env:RUNNER_TEMP/guardian-desktop-evidence"
+          if (Test-Path "$dir/rendimiento.csv") {
+              & powershell.exe -NoProfile -File ./scripts/Plot-GuardianPerformance.ps1 -Directory $dir
+              exit $LASTEXITCODE
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Recursos-${{ matrix.perfil }}
+          path: ${{ runner.temp }}/guardian-desktop-evidence/
+          if-no-files-found: error
