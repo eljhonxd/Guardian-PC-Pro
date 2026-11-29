@@ -140,7 +140,10 @@ function Invoke-ResourceStudy([int]$duration) {
         $row | Export-Csv -NoTypeInformation -Append -Encoding UTF8 -LiteralPath (Join-Path $OutputDirectory 'recursos.csv')
         if (-not $row.responde) { throw 'La ventana dejó de responder.' }
         $remaining=$duration-$meter.Elapsed.TotalSeconds
-        if ($remaining -gt 0) { Start-Sleep -Milliseconds ([int](1000*[Math]::Min(5,$remaining))) }
+        if ($remaining -gt 0) {
+            $delayMs = [int][Math]::Ceiling(1000 * [Math]::Min(5.0, $remaining))
+            Start-Sleep -Milliseconds $delayMs
+        }
     } while ($seconds -lt $duration)
     Write-HandleTypes $process 'visible-final-fin' ([int]$seconds)
     if ($cycles -lt 2 -or $turn -lt 1 -or $imports -lt 1) { throw 'No se completaron todos los escenarios.' }

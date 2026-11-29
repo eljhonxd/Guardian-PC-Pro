@@ -45,8 +45,18 @@ def load(folder):
     time = [float(r["segundos"]) for r in series]
     if len(series) < 3 or min(b-a for a, b in zip(time, time[1:])) < 0 or time[-1] < run["segundosSolicitados"]:
         raise ValueError(f"Serie incompleta en {folder.name}")
+    # Historical runs include a short burst in the final fraction of a second.
+    # Keep one observation per second/phase so it cannot dominate endpoint medians.
+    spaced = [series[0]]
+    previous = time[0]
+    for row, seconds in zip(series[1:], time[1:]):
+        if seconds - previous < 1 and row.get("cpuPctEquipo"):
+            row["cpuPctEquipo"] = ""
+        if row["escenario"] != spaced[-1]["escenario"] or seconds - float(spaced[-1]["segundos"]) >= 1:
+            spaced.append(row)
+        previous = seconds
     types = read_csv(folder / "tipos-handles.csv")
-    return series, types
+    return spaced, types
 
 
 def compare(base, candidate, output):
