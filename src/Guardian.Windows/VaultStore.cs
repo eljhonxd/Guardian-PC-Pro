@@ -27,6 +27,9 @@ public sealed partial class VaultStore(string directory, string? helper = null)
     private readonly VaultAge age = new(helper ?? Path.Combine(AppContext.BaseDirectory, "GuardianVaultEngine.exe"));
     public bool Available => age.Available;
 
+    public IReadOnlyList<VaultInterruptedExport> FindInterruptedExports(CancellationToken token) =>
+        OperatingSystem.IsWindows() ? VaultExportRecovery.Find(directory, token) : [];
+
     public IReadOnlyList<VaultLocation> List(CancellationToken token)
     {
         if (!Directory.Exists(directory)) return [];

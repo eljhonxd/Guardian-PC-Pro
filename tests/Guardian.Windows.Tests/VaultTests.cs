@@ -1,3 +1,4 @@
+using System.Security.AccessControl;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -112,6 +113,74 @@ public sealed class VaultTests
             await Assert.ThrowsAsync<InvalidDataException>(() => fixture.Store.ReadAsync(vault, key, token));
         }
         finally { VaultStore.Erase(secret); VaultStore.Erase(key); }
+    }
+
+    [Fact]
+    public async Task OldBackupRestoresWithItsOriginalPasswordAfterRotation()
+    {
+        using var fixture = new Fixture();
+        var token = CancellationToken.None;
+        byte[] oldPassword = Encoding.UTF8.GetBytes("Frase anterior única de prueba");
+        byte[] newPassword = Encoding.UTF8.GetBytes("Frase posterior única de prueba");
+        byte[] key = [];
+        byte[] restoredKey = [];
+        try
+        {
+            var vault = await fixture.Store.CreateAsync("Respaldo de prueba", oldPassword, null, token);
+            key = await fixture.Store.UnlockAsync(vault, oldPassword, false, token);
+            string source = Path.Combine(fixture.Root, "indicio.txt");
+            File.WriteAllText(source, "Contenido inofensivo");
+            await fixture.Store.ImportAsync(vault, key, [source], null, token);
+            string backup = await fixture.Store.BackupAsync(vault, key, fixture.Root, oldPassword, false, null, token);
+            await fixture.Store.ChangePasswordAsync(vault, key, newPassword, token);
+            await Assert.ThrowsAsync<InvalidDataException>(() => fixture.Store.RestoreAsync(backup, newPassword, false, null, token));
+            var restored = await fixture.Store.RestoreAsync(backup, oldPassword, false, null, token);
+            Assert.NotEqual(vault.Path, restored.Path);
+            restoredKey = await fixture.Store.UnlockAsync(restored, oldPassword, false, token);
+            Assert.Single((await fixture.Store.ReadAsync(restored, restoredKey, token)).Files);
+            File.Copy(Path.Combine(backup, "password.age"), Path.Combine(restored.Path, "catalog.age"), overwrite: true);
+            await Assert.ThrowsAsync<InvalidDataException>(() => fixture.Store.ReadAsync(restored, restoredKey, token));
+            Assert.Single((await fixture.Store.ReadAsync(vault, key, token)).Files);
+        }
+        finally
+        {
+            foreach (byte[] secret in new[] { oldPassword, newPassword, key, restoredKey }) VaultStore.Erase(secret);
+        }
+    }
+
+    [Fact]
+    public async Task CancelledExportRetainsPrivateStageAndRecordsItAcrossReopening()
+    {
+        using var fixture = new Fixture();
+        var token = CancellationToken.None;
+        byte[] password = Encoding.UTF8.GetBytes("Frase segura de prueba para exportar");
+        var vault = await fixture.Store.CreateAsync("Exportación sintética", password, null, token);
+        byte[] key = await fixture.Store.UnlockAsync(vault, password, false, token);
+        try
+        {
+            string source = Path.Combine(fixture.Root, "muestra.txt");
+            File.WriteAllText(source, "Datos sintéticos");
+            await fixture.Store.ImportAsync(vault, key, [source], null, token);
+            var file = Assert.Single((await fixture.Store.ReadAsync(vault, key, token)).Files);
+            using var cancel = new CancellationTokenSource();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => fixture.Store.ExportAsync(vault, key,
+                file, fixture.Root, new InlineProgress(cancel.Cancel), cancel.Token));
+            var reopened = new VaultStore(fixture.Managed, Fixture.Engine);
+            var interruption = Assert.Single(reopened.FindInterruptedExports(token));
+            Assert.True(Directory.Exists(interruption.Path));
+            var directory = new DirectoryInfo(interruption.Path);
+            var acl = directory.GetAccessControl(System.Security.AccessControl.AccessControlSections.Access);
+            Assert.True(acl.AreAccessRulesProtected);
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            var rules = acl.GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier));
+            Assert.All(rules.Cast<System.Security.AccessControl.FileSystemAccessRule>(), rule =>
+                Assert.Equal(identity.User, rule.IdentityReference));
+            Assert.True(File.Exists(source));
+            Assert.Empty(Directory.EnumerateDirectories(fixture.Root, "Guardian-exportado-*"));
+            var scan = await StorageExplorer.ScanAsync(fixture.Root, false, (_, _) => Task.FromResult<string?>(null), token);
+            Assert.DoesNotContain(scan.LargeFiles, entry => entry.Path.StartsWith(interruption.Path, StringComparison.OrdinalIgnoreCase));
+        }
+        finally { VaultStore.Erase(password); VaultStore.Erase(key); }
     }
 
     private static async Task WriteFixtureAsync(string path, int mebibytes)

@@ -92,12 +92,17 @@ public sealed partial class VaultStore
         var records = data.Files.Where(item => item.Batch == selection.Batch &&
             (item == selection || (selection.Directory && item.Name.StartsWith(selection.Name + "/", StringComparison.OrdinalIgnoreCase)))).ToArray();
         CheckSpace(destination, checked(records.Sum(item => item.Bytes + 4_096) + 1024 * 1024));
+        foreach (var f in records.Where(item => !item.Directory))
+            await VerifyFileAsync(Blob(Path.Combine(vault.Path, f.Batch.ToString("N")), f.Id),
+                f, key, Stream.Null, token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
         string target = Path.Combine(destination, $"Guardian-exportado-{Guid.NewGuid():N}");
-        string stage = System.IO.Directory.CreateDirectory(Path.Combine(destination,
-            VaultPaths.ExportPrefix + Guid.NewGuid().ToString("N"))).FullName;
-        bool published = false;
+        string stage = Path.Combine(destination, VaultPaths.ExportPrefix + Guid.NewGuid().ToString("N"));
+        string? marker = null;
         try
         {
+            if (OperatingSystem.IsWindows()) marker = VaultExportRecovery.Register(directory, stage, target);
+            VaultExportRecovery.CreatePrivateStage(stage);
             using (LockPath(stage))
             {
                 int done = 0;
@@ -124,10 +129,12 @@ public sealed partial class VaultStore
             }
             token.ThrowIfCancellationRequested();
             System.IO.Directory.Move(stage, target);
-            published = true;
             return target;
         }
-        finally { if (!published) RemoveStage(stage); }
+        finally
+        {
+            if (marker is not null && !Directory.Exists(stage)) TryDelete(marker);
+        }
     }
 
     public Task<string> BackupAsync(VaultLocation source, byte[] key, string destination, byte[] secret, bool recovery,

@@ -13,27 +13,24 @@ internal sealed class VaultAge(string executable)
 
     public async Task<byte[]> ReadSmallAsync(string mode, byte[] secret, Stream source, int cap, CancellationToken token)
     {
-        using var output = new MemoryStream();
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cap);
+        byte[] buffer = new byte[cap + 1];
+        int size = 0;
         try
         {
-            await RunAsync(mode, secret, async (stream, ct) =>
-                await source.CopyToAsync(stream, ct).ConfigureAwait(false), async (stream, ct) =>
+            await RunAsync(mode, secret, (stream, ct) => source.CopyToAsync(stream, ct), async (stream, ct) =>
             {
-                byte[] buffer = new byte[Math.Min(8192, cap)];
-                try
+                while (size <= cap)
                 {
-                    int read;
-                    while ((read = await stream.ReadAsync(buffer, ct).ConfigureAwait(false)) != 0)
-                    {
-                        if (output.Length + read > cap) throw new InvalidDataException("El metadato cifrado supera el límite.");
-                        output.Write(buffer, 0, read);
-                    }
+                    int read = await stream.ReadAsync(buffer.AsMemory(size), ct).ConfigureAwait(false);
+                    if (read == 0) return;
+                    size += read;
                 }
-                finally { CryptographicOperations.ZeroMemory(buffer); }
+                throw new InvalidDataException("El metadato cifrado supera el límite.");
             }, token).ConfigureAwait(false);
-            return output.ToArray();
+            return buffer.AsSpan(0, size).ToArray();
         }
-        finally { CryptographicOperations.ZeroMemory(output.GetBuffer()); }
+        finally { CryptographicOperations.ZeroMemory(buffer); }
     }
 
     public Task TransformAsync(string mode, byte[] secret, Stream input, Stream output, CancellationToken token) =>

@@ -9,6 +9,7 @@
     [switch]$OptimizerBenchmark,
     [switch]$Vault,
     [switch]$VaultMeasure,
+    [switch]$VaultIntegral,
     [switch]$SkipInteractions
 )
 $ErrorActionPreference = 'Stop'
@@ -566,7 +567,16 @@ try {
         if ($Vault -or $VaultMeasure) {
             . (Join-Path $PSScriptRoot 'Invoke-VaultDesktop.ps1')
             if ($Vault) { Invoke-VaultDesktop }
-            if ($VaultMeasure) { Run-Case 'Guardian Vault importa 128 MiB y se bloquea por inactividad' { Invoke-VaultMeasurement } }
+            if ($VaultIntegral) { . (Join-Path $PSScriptRoot 'Invoke-VaultIntegral.ps1') }
+            if ($VaultMeasure) {
+                Run-Case 'Guardian Vault importa 128 MiB y se bloquea por inactividad' { Invoke-VaultMeasurement }
+                if ($VaultIntegral) {
+                    Run-Case 'Guardian Vault recupera archivos de varios tamaños y mide los procesos del motor' {
+                        # The previous case has already created and locked the fixture.
+                        Invoke-VaultIntegralTransfers
+                    }
+                }
+            }
         }
         if ($NotificationProbe) {
             . (Join-Path $PSScriptRoot 'Test-NativeNotification.ps1')
@@ -589,6 +599,7 @@ try {
         Add-Result 'Cierre normal' 'PASA' 'El proceso terminó con código 0.'
         if ($Vault) {
             Run-Case 'Guardian Vault reabre tras un cierre forzado durante la importación' { Invoke-VaultAbruptRecovery }
+            if ($VaultIntegral) { Invoke-VaultIntegralDesktop }
         }
     }
 }

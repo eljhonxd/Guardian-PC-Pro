@@ -37,6 +37,7 @@ public sealed partial class VaultViewModel(VaultStore store) : ObservableObject
     [ObservableProperty] private string selection = "Selecciona los archivos o carpetas que quieres copiar.";
     [ObservableProperty] private bool lockOnLeave = true;
     [ObservableProperty] private int idleMinutes = 5;
+    [ObservableProperty] private string exportFolder = "";
     [ObservableProperty] private string folderPath = "";
     [ObservableProperty] private bool hasRecovery;
 
@@ -63,10 +64,12 @@ public sealed partial class VaultViewModel(VaultStore store) : ObservableObject
         contents = null;
         importPaths = [];
         FolderPath = "";
+        ExportFolder = "";
         Selection = "Selecciona los archivos o carpetas que quieres copiar.";
         Unlocked = false;
         Progress = 0;
         HasRecovery = false;
+        InterruptedExports = [];
         Heading = "Bóveda bloqueada";
         Files = [];
         SelectedFile = null;
@@ -84,6 +87,15 @@ public sealed partial class VaultViewModel(VaultStore store) : ObservableObject
         if (work is { } pending) await pending;
         EraseKey();
     }
+
+    [ObservableProperty] private IReadOnlyList<VaultInterruptedExport> interruptedExports = [];
+
+    public Task RefreshInterruptedExportsAsync() => RunAsync(async token =>
+    {
+        InterruptedExports = await Task.Run(() => store.FindInterruptedExports(token), token);
+        Status = InterruptedExports.Count == 0 ? "No hay exportaciones interrumpidas registradas." :
+            $"Referencias para revisar: {InterruptedExports.Count}.";
+    });
 
     public Task RefreshAsync() => RunAsync(async token =>
     {
@@ -274,7 +286,7 @@ public sealed partial class VaultViewModel(VaultStore store) : ObservableObject
     private async Task ExecuteAsync(Func<CancellationToken, Task> action, CancellationToken token, int version)
     {
         try { await action(token); }
-        catch (OperationCanceledException) { if (version == lockVersion) Status = "Operación cancelada. Los originales se conservaron."; }
+        catch (OperationCanceledException) { if (version == lockVersion) Status = "Operación cancelada. Si estabas exportando, revisa las ubicaciones en Recuperación."; }
         catch (Exception error) when (error is IOException or ArgumentException or CryptographicException or
             UnauthorizedAccessException or SecurityException or Win32Exception or JsonException or OverflowException)
         {
@@ -285,7 +297,7 @@ public sealed partial class VaultViewModel(VaultStore store) : ObservableObject
                     InvalidDataException or JsonException => "La clave no coincide o los archivos cifrados están dañados.",
                     ArgumentException => error.Message,
                     _ when error.Message.StartsWith("No hay espacio", StringComparison.Ordinal) => error.Message,
-                    _ => "No se completó la operación. Revisa la ruta, el motor local y los permisos. Los originales se conservaron."
+                    _ => "No se completó la operación. Revisa la ruta, los permisos y, si estabas exportando, las ubicaciones en Recuperación."
                 };
         }
     }

@@ -2,7 +2,7 @@ name: Validar el escritorio de Guardian PC Pro 0.6.0
 
 on:
   push:
-    branches: [guardian-0.6-validacion-final, guardian-0.6-auditoria-nube, guardian-optimizer, guardian-optimizer-fase-2, guardian-vault]
+    branches: [guardian-0.6-validacion-final, guardian-0.6-auditoria-nube, guardian-optimizer, guardian-optimizer-fase-2, guardian-vault, guardian-validacion-integral]
     paths:
       - .github/workflows/windows-desktop.yml
       - scripts/Prepare-DesktopValidation.ps1
@@ -12,6 +12,7 @@ on:
       - scripts/Invoke-OptimizerDesktop.ps1
       - scripts/Invoke-OptimizerPhase2.ps1
       - scripts/Invoke-VaultDesktop.ps1
+      - scripts/Invoke-VaultIntegral.ps1
       - scripts/Build-VaultEngine.ps1
       - tools/guardian-vault/**
       - scripts/Compare-OptimizerPerformance.ps1
@@ -70,6 +71,10 @@ jobs:
           if ($env:GITHUB_REF_NAME -eq 'guardian-optimizer-fase-2') {
               $mode = if ('${{ matrix.perfil }}' -eq 'interaccion') { @('-StabilitySeconds', '20', '-Optimizer', '-OptimizerPhase2') }
               else { @('-StabilitySeconds', '1200', '-SkipInteractions', '-OptimizerBenchmark') }
+          }
+          elseif ($env:GITHUB_REF_NAME -eq 'guardian-validacion-integral') {
+              $mode = if ('${{ matrix.perfil }}' -eq 'interaccion') { @('-StabilitySeconds', '20', '-Optimizer', '-OptimizerPhase2', '-Vault', '-VaultIntegral') }
+              else { @('-StabilitySeconds', '900', '-SkipInteractions', '-MixedStability', '-VaultMeasure', '-VaultIntegral') }
           }
           elseif ($env:GITHUB_REF_NAME -eq 'guardian-vault') {
               $mode = if ('${{ matrix.perfil }}' -eq 'interaccion') { @('-StabilitySeconds', '20', '-Optimizer', '-OptimizerPhase2', '-Vault') }

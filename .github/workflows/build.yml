@@ -51,6 +51,7 @@ jobs:
             docs/CLOUD_AUDIT_RESULTS.md
             docs/OPTIMIZER.md
             docs/VAULT.md
+            docs/VALIDACION_INTEGRAL.md
             docs/PRIVACY_CLOUD_AUDIT.md
             docs/PHASE_5_AUDIT.md
             docs/DIAGNOSTICS.md
@@ -107,6 +108,17 @@ jobs:
               }
               Write-Output "Descarga e integridad verificadas: $file"
           }
+
+      - name: Auditar las dependencias y generar el inventario de la distribución
+        if: github.ref_name == 'guardian-validacion-integral'
+        shell: pwsh
+        run: ./scripts/Audit-GuardianDelivery.ps1 -Output artifacts/auditoria
+      - uses: actions/upload-artifact@v4
+        if: always() && github.ref_name == 'guardian-validacion-integral'
+        with:
+          name: GuardianPCPro-SBOM-y-dependencias
+          path: artifacts/auditoria/
+          if-no-files-found: error
 
       - name: Comprobar instalación y registro local de avisos
         shell: pwsh

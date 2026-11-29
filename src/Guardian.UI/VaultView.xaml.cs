@@ -52,6 +52,8 @@ public partial class VaultView : UserControl
     }
 
     private void Cancel(object sender, RoutedEventArgs e) => Model.Cancel();
+    private async void ReviewInterruptedExports(object sender, RoutedEventArgs e) => await Model.RefreshInterruptedExportsAsync();
+
     private async void Refresh(object sender, RoutedEventArgs e) => await Model.RefreshAsync();
     private async void Unlock(object sender, RoutedEventArgs e) => await UnlockCoreAsync(false);
     private async void Recover(object sender, RoutedEventArgs e) => await UnlockCoreAsync(true);
@@ -157,8 +159,10 @@ public partial class VaultView : UserControl
         var decision = MessageBox.Show(Window.GetWindow(this),
             "La exportación crea una copia descifrada. Elige una carpeta propia donde puedas proteger el acceso.",
             "Confirmar exportación descifrada", MessageBoxButton.OKCancel, MessageBoxImage.Information, MessageBoxResult.Cancel);
-        if (decision == MessageBoxResult.OK && ChooseFolder("Destino de la copia descifrada") is { } path)
-            await Model.ExportAsync(path);
+        if (decision != MessageBoxResult.OK) return;
+        string input = Model.ExportFolder.Trim();
+        string? path = input.Length == 0 ? ChooseFolder("Destino de la copia descifrada") : input;
+        if (path is not null) await Model.ExportAsync(path);
     }
 
     private async void Backup(object sender, RoutedEventArgs e)
