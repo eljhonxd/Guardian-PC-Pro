@@ -176,21 +176,25 @@ function Invoke-VaultExplorerDrag {
                 finally { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($keys) }
             }
             [void](Wait-Until { [GuardianDesktopNative]::IsForeground($explorer) } 'Explorer no recuperó el foco.')
+            # FVM_ICON places the file image above its label, independently of column width.
+            $view = $opened.Document
+            $view.CurrentViewMode = 1
+            [void](Wait-Until { $view.CurrentViewMode -eq 1 } 'Explorer no cambió a la vista de iconos.')
             $window = $elementType::FromHandle($explorer)
             $node = Wait-Until {
                 $candidate = Find-Control $window $name $controlType::ListItem -Visible
                 if (-not $candidate) { $candidate = Find-Control $window 'guardian-vault-arrastre' $controlType::ListItem -Visible }
                 $candidate
             } 'Explorer no expuso el archivo de prueba.'
-            $selection = $null
-            if ($node.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$selection)) {
-                $selection.Select()
-            }
-            $clickable = New-Object Windows.Point
-            if (-not $node.TryGetClickablePoint([ref]$clickable)) { throw 'Explorer no expuso un punto de arrastre.' }
-            [GuardianDesktopNative]::Click($explorer, [int]$clickable.X, [int]$clickable.Y)
-            Start-Sleep -Milliseconds 550
-            [GuardianDesktopNative]::DragFile($explorer, [int]$clickable.X, [int]$clickable.Y,
+            $view.SelectItem($view.Folder.ParseName($name), 29)
+            [void](Wait-Until { $view.SelectedItems().Count -eq 1 -and $view.SelectedItems().Item(0).Path -eq $file } 'Explorer no seleccionó el archivo sintético.')
+            $icon = $node.Current.BoundingRectangle
+            $x = [int]($icon.Left + $icon.Width / 2)
+            $y = [int]($icon.Top + [Math]::Min(18, $icon.Height / 3))
+            [void][GuardianDesktopNative]::Capture($explorer, $explorerPid, (Join-Path $OutputDirectory 'vault-explorer-origen.png'))
+            [ordered]@{ x=$x; y=$y; ancho=$icon.Width; alto=$icon.Height; modo=$view.CurrentViewMode } |
+                ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $OutputDirectory 'vault-explorer-icono.json')
+            [GuardianDesktopNative]::DragFile($explorer, $x, $y,
                 $script:mainHandle, [int]($bounds.Left + $bounds.Width / 2), [int]($bounds.Top + $bounds.Height / 2))
             [void](Wait-Until { Find-Cell $script:main $name } 'La vista no recibió el archivo arrastrado.')
             $opened.Quit()
