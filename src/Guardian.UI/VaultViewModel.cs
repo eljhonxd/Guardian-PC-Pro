@@ -39,6 +39,8 @@ public sealed partial class VaultViewModel(VaultStore store) : ObservableObject
     [ObservableProperty] private string folderPath = "";
     [ObservableProperty] private bool hasRecovery;
 
+    public Func<bool>? OptimizerClosingApplication { private get; set; }
+
     public bool Available => store.Available;
 
     public void Touch()
@@ -219,7 +221,7 @@ public sealed partial class VaultViewModel(VaultStore store) : ObservableObject
         int version = lockVersion;
         return new(value =>
         {
-            if (version == lockVersion) Progress = value;
+            if (version == lockVersion) Progress = Math.Max(Progress, value);
         });
     }
 
@@ -235,6 +237,11 @@ public sealed partial class VaultViewModel(VaultStore store) : ObservableObject
     private async Task RunAsync(Func<CancellationToken, Task> action)
     {
         if (Busy || closing) return;
+        if (OptimizerClosingApplication?.Invoke() == true)
+        {
+            Status = "Espera a que termine la solicitud de cierre de Optimizer.";
+            return;
+        }
         Busy = true;
         Progress = 0;
         int version = lockVersion;

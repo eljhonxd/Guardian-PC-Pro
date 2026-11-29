@@ -100,12 +100,17 @@ public sealed partial class OptimizerViewModel
                     bool protectedCheck = profileRequests.ContainsKey((app.Pid, app.Started)) || QuietPresentation;
                     if (protectedCheck && !OptimizerApplications.IsProfileCandidate(app, GamingTarget, ProductivityTarget))
                         return "Guardian conservó la aplicación porque coincide con una carga de trabajo protegida.";
-                    if (!await Task.Run(() => OptimizerApplications.RequestClose(app, protectedCheck)))
-                        return "No se efectuó el cierre. Revisa la actividad reciente, los permisos y la identidad de la aplicación.";
-                    await Task.Delay(850);
-                    return StillRunning(app)
-                        ? "Solicitud enviada. La aplicación sigue abierta o requiere guardar su trabajo."
-                        : "Windows dejó de informar esa instancia después de solicitar el cierre.";
+                    ClosingApplication = true;
+                    try
+                    {
+                        if (!await Task.Run(() => OptimizerApplications.RequestClose(app, protectedCheck)))
+                            return "No se efectuó el cierre. Revisa la actividad reciente, los permisos y la identidad de la aplicación.";
+                        await Task.Delay(850);
+                        return StillRunning(app)
+                            ? "Solicitud enviada. La aplicación sigue abierta o requiere guardar su trabajo."
+                            : "Windows dejó de informar esa instancia después de solicitar el cierre.";
+                    }
+                    finally { ClosingApplication = false; }
                 }, token));
             if (pendingFile is { } file)
             {

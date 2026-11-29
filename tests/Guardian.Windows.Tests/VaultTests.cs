@@ -86,6 +86,7 @@ public sealed class VaultTests
                 fixture.Store.ImportAsync(vault, key, [file], new InlineProgress(cancelled.Cancel), cancelled.Token));
             Assert.Empty((await fixture.Store.ReadAsync(vault, key, token)).Files);
             Directory.CreateDirectory(Path.Combine(vault.Path, ".stage-cierre.guardianvault"));
+            Directory.CreateDirectory(Path.Combine(vault.Path, Guid.NewGuid().ToString("N")));
             Assert.Empty((await fixture.Store.ReadAsync(vault, key, token)).Files);
 
             await fixture.Store.ImportAsync(vault, key, [file], null, token);
@@ -107,6 +108,8 @@ public sealed class VaultTests
             string junction = Path.Combine(fixture.Root, "carpeta redirigida");
             Directory.CreateSymbolicLink(junction, other);
             await Assert.ThrowsAnyAsync<ArgumentException>(() => fixture.Store.ExportAsync(vault, key, record, junction, null, token));
+            Directory.Move(Path.GetDirectoryName(encrypted)!, Path.Combine(fixture.Root, "lote retirado"));
+            await Assert.ThrowsAsync<InvalidDataException>(() => fixture.Store.ReadAsync(vault, key, token));
         }
         finally { VaultStore.Erase(secret); VaultStore.Erase(key); }
     }

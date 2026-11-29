@@ -19,6 +19,7 @@ public sealed partial class VaultStore(string directory, string? helper = null)
     private const string RecoveryFile = "recovery.age";
     private const string NameFile = "name.age";
     private const string IndexFile = "index.age";
+    private const string CatalogFile = "catalog.age";
     private const int MaxFiles = 5_000;
     private const int MaxBatches = 128;
     private const int MaxIndex = 4 * 1024 * 1024;
@@ -89,6 +90,7 @@ public sealed partial class VaultStore(string directory, string? helper = null)
                 await ConfirmWrapAsync(Path.Combine(stage, RecoveryFile), recovery, identity, token).ConfigureAwait(false);
             }
             await WriteSmallAsync(Path.Combine(stage, NameFile), "seal", identity, Encoding.UTF8.GetBytes(name.Trim()), token).ConfigureAwait(false);
+            await WriteCatalogAsync(stage, identity, [], replace: false, token).ConfigureAwait(false);
             if (await ReadNameAsync(stage, identity, token).ConfigureAwait(false) != name.Trim())
                 throw new InvalidDataException("El nombre cifrado no coincide tras verificarlo.");
             token.ThrowIfCancellationRequested();
@@ -150,11 +152,13 @@ public sealed partial class VaultStore(string directory, string? helper = null)
     {
         string name = await ReadNameAsync(root, identity, token).ConfigureAwait(false);
         var items = new List<VaultFile>();
-        foreach (string batch in Batches(root))
+        foreach (Guid batchId in await ReadCatalogAsync(root, identity, token).ConfigureAwait(false))
         {
+            string batch = Path.Combine(root, batchId.ToString("N"));
+            if (!Directory.Exists(batch)) throw new InvalidDataException("Falta un lote que estaba confirmado.");
+
             token.ThrowIfCancellationRequested();
             using var scope = LockPath(batch);
-            Guid.TryParseExact(Path.GetFileName(batch), "N", out var batchId);
             byte[] json = await ReadSmallAsync(Path.Combine(batch, IndexFile), "open", identity, MaxIndex, token)
                 .ConfigureAwait(false);
             try
@@ -177,6 +181,41 @@ public sealed partial class VaultStore(string directory, string? helper = null)
             finally { Erase(json); }
         }
         return new(name, items, File.Exists(Path.Combine(root, RecoveryFile)));
+    }
+
+    private async Task<Guid[]> ReadCatalogAsync(string root, byte[] key, CancellationToken token)
+    {
+        byte[] json = await ReadSmallAsync(Path.Combine(root, CatalogFile), "open", key, 8192, token).ConfigureAwait(false);
+        try
+        {
+            var entries = JsonSerializer.Deserialize<Guid[]>(json, JsonOptions);
+            if (entries is null || entries.Length > MaxBatches || entries.Contains(Guid.Empty) ||
+                entries.Distinct().Count() != entries.Length)
+                throw new InvalidDataException("El catálogo cifrado no es compatible.");
+            return entries;
+        }
+        finally { Erase(json); }
+    }
+
+    private async Task WriteCatalogAsync(string root, byte[] key, Guid[] batches, bool replace, CancellationToken token)
+    {
+        string path = Path.Combine(root, CatalogFile);
+        string stage = Path.Combine(root, $"catalog-{Guid.NewGuid():N}.age");
+        byte[] json = JsonSerializer.SerializeToUtf8Bytes(batches, JsonOptions);
+        try
+        {
+            await WriteSmallAsync(stage, "seal", key, json, token).ConfigureAwait(false);
+            byte[] check = await ReadSmallAsync(stage, "open", key, 8192, token).ConfigureAwait(false);
+            try
+            {
+                if (!json.AsSpan().SequenceEqual(check)) throw new InvalidDataException("No coincide el catálogo verificado.");
+            }
+            finally { Erase(check); }
+            token.ThrowIfCancellationRequested();
+            if (replace) File.Replace(stage, path, null);
+            else File.Move(stage, path);
+        }
+        finally { TryDelete(stage); Erase(json); }
     }
 
     private static void ValidateBatch(IReadOnlyList<VaultFile> files, Guid batch)
@@ -257,14 +296,14 @@ public sealed partial class VaultStore(string directory, string? helper = null)
         return batches.Length <= MaxBatches ? batches : throw new InvalidDataException("La bóveda supera el límite de lotes.");
     }
 
-    private static IEnumerable<string> ReadLayout(string root, CancellationToken token)
+    private static IEnumerable<string> ReadLayout(string root, CancellationToken token, Guid[]? catalog = null)
     {
-        foreach (string name in new[] { PasswordFile, NameFile, RecoveryFile })
+        foreach (string name in new[] { PasswordFile, NameFile, CatalogFile, RecoveryFile })
         {
             var path = Path.Combine(root, name);
             if (name != RecoveryFile || File.Exists(path)) yield return path;
         }
-        foreach (string batch in Batches(root))
+        foreach (string batch in catalog?.Select(id => Path.Combine(root, id.ToString("N"))) ?? Batches(root))
         {
             using var scope = LockPath(batch);
             int count = 0;

@@ -12,9 +12,10 @@ public sealed partial class VaultStore
     {
         using var scope = LockPath(vault.Path);
         var existing = await ReadContentsAsync(vault.Path, key, token).ConfigureAwait(false);
+        var batches = await ReadCatalogAsync(vault.Path, key, token).ConfigureAwait(false);
         var batch = Guid.NewGuid();
         var inputs = Gather(paths, batch, token);
-        if (existing.Files.Count + inputs.Count > MaxFiles || Batches(vault.Path).Length >= MaxBatches)
+        if (existing.Files.Count + inputs.Count > MaxFiles || batches.Length >= MaxBatches)
             throw new IOException("La bóveda alcanzó su límite de archivos o lotes.");
         CheckSpace(vault.Path, checked(inputs.Sum(x => x.File.Bytes + x.File.Bytes / 2_048 + 2_048) + MaxIndex));
         string stage = Stage(vault.Path);
@@ -33,18 +34,21 @@ public sealed partial class VaultStore
                     if (source.Length != item.File.Bytes) throw new IOException("Un archivo cambió durante la importación.");
                     string target = Blob(stage, item.File.Id);
                     string hash;
+                    var measure = new TransferProgress(progress, records.Count, inputs.Count, item.File.Bytes);
                     await using (var cipher = OpenOutput(target))
                     {
                         using var inputHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                         await age.RunAsync("seal", key, async (output, ct) =>
-                            await CopyMeasuredAsync(source, output, inputHash, item.File.Bytes, ct).ConfigureAwait(false),
+                            await CopyMeasuredAsync(source, output, inputHash, item.File.Bytes, ct,
+                                bytes => measure.Report(bytes, verification: false)).ConfigureAwait(false),
                             (input, ct) => input.CopyToAsync(cipher, ct), token).ConfigureAwait(false);
                         hash = Convert.ToHexString(inputHash.GetHashAndReset());
                         await cipher.FlushAsync(token).ConfigureAwait(false);
                         cipher.Flush(flushToDisk: true);
                     }
                     var record = item.File with { Sha256 = hash };
-                    await VerifyFileAsync(target, record, key, Stream.Null, token).ConfigureAwait(false);
+                    await VerifyFileAsync(target, record, key, Stream.Null, token,
+                        bytes => measure.Report(bytes, verification: true)).ConfigureAwait(false);
                     records.Add(record);
                 }
                 progress?.Report(records.Count * 100 / inputs.Count);
@@ -66,8 +70,14 @@ public sealed partial class VaultStore
             }
             finally { Erase(index); }
             token.ThrowIfCancellationRequested();
-            System.IO.Directory.Move(stage, Path.Combine(vault.Path, batch.ToString("N")));
-            published = true;
+            string pendingBatch = Path.Combine(vault.Path, batch.ToString("N"));
+            System.IO.Directory.Move(stage, pendingBatch);
+            try
+            {
+                await WriteCatalogAsync(vault.Path, key, [.. batches, batch], replace: true, token).ConfigureAwait(false);
+                published = true;
+            }
+            finally { if (!published) RemoveStage(pendingBatch); }
         }
         finally { if (!published) RemoveStage(stage); }
     }
@@ -145,8 +155,11 @@ public sealed partial class VaultStore
     {
         using var originScope = LockPath(source);
         using var targetScope = LockDestination(destination);
+        await ConfirmWrapAsync(Path.Combine(source, recovery ? RecoveryFile : PasswordFile), secret, key, token)
+            .ConfigureAwait(false);
         var data = await ReadContentsAsync(source, key, token).ConfigureAwait(false);
-        var entries = ReadLayout(source, token).ToArray();
+        var catalog = await ReadCatalogAsync(source, key, token).ConfigureAwait(false);
+        var entries = ReadLayout(source, token, catalog).ToArray();
         CheckSpace(destination, checked(entries.Sum(item => GetLength(item) + 4_096) + 1024 * 1024));
         string stage = Stage(destination);
         string target = Path.Combine(destination, Guid.NewGuid().ToString("N") + VaultPaths.VaultExtension);
@@ -198,19 +211,20 @@ public sealed partial class VaultStore
         finally { if (!published) RemoveStage(stage); }
     }
 
-    private async Task VerifyFileAsync(string path, VaultFile record, byte[] identity, Stream output, CancellationToken token)
+    private async Task VerifyFileAsync(string path, VaultFile record, byte[] identity, Stream output, CancellationToken token,
+        Action<long>? transferred = null)
     {
         using var scope = LockPath(Path.GetDirectoryName(path)!);
         using var input = OpenSource(path);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         await age.RunAsync("open", identity, (stream, ct) => input.CopyToAsync(stream, ct),
-            (stream, ct) => CopyMeasuredAsync(stream, output, hash, record.Bytes, ct), token).ConfigureAwait(false);
+            (stream, ct) => CopyMeasuredAsync(stream, output, hash, record.Bytes, ct, transferred), token).ConfigureAwait(false);
         if (!CryptographicOperations.FixedTimeEquals(Convert.FromHexString(record.Sha256), hash.GetHashAndReset()))
             throw new InvalidDataException("El SHA-256 del archivo recuperado no coincide.");
     }
 
     private static async Task CopyMeasuredAsync(Stream input, Stream output, IncrementalHash hash, long length,
-        CancellationToken token)
+        CancellationToken token, Action<long>? transferred = null)
     {
         byte[] buffer = ArrayPool<byte>.Shared.Rent(128 * 1024);
         try
@@ -223,10 +237,28 @@ public sealed partial class VaultStore
                 if (count > length) throw new InvalidDataException("El tamaño del archivo no coincide.");
                 hash.AppendData(buffer.AsSpan(0, read));
                 await output.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
+                transferred?.Invoke(count);
             }
             if (count != length) throw new InvalidDataException("El archivo quedó incompleto.");
         }
         finally { ArrayPool<byte>.Shared.Return(buffer, clearArray: true); }
+    }
+
+    private sealed class TransferProgress(IProgress<int>? target, int completed, int total, long length)
+    {
+        private int previous = completed * 100 / total;
+
+        public void Report(long bytes, bool verification)
+        {
+            if (target is null || length == 0) return;
+            double fraction = (double)bytes / length;
+            int percent = (int)(100 * (completed + ((verification ? 1 : 0) + fraction) / 2) / total);
+            if (percent > previous && percent < (completed + 1) * 100 / total)
+            {
+                previous = percent;
+                target.Report(percent);
+            }
+        }
     }
 
     private static List<(VaultFile File, string Path)> Gather(IReadOnlyList<string> selected, Guid batch, CancellationToken token)

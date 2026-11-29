@@ -24,6 +24,7 @@ public partial class MainWindow : Window
         this.optimizer = optimizer;
         this.vault = vault;
         optimizer.VaultOperationActive = () => vault.Busy;
+        vault.OptimizerClosingApplication = () => optimizer.ClosingApplication;
         DataContext = model;
         InitializeComponent();
         OptimizerPanel.DataContext = optimizer;
