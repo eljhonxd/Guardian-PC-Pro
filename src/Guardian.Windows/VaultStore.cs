@@ -131,6 +131,7 @@ public sealed partial class VaultStore(string directory, string? helper = null)
     {
         CheckPassword(password);
         using var scope = LockPath(vault.Path);
+        using var write = LockWrites(vault.Path);
         _ = await ReadNameAsync(vault.Path, identity, token).ConfigureAwait(false);
         string final = Path.Combine(vault.Path, PasswordFile);
         using (OpenSource(final)) { } // Refuse redirected or non-regular password files.
@@ -326,6 +327,14 @@ public sealed partial class VaultStore(string directory, string? helper = null)
     private static string Blob(string batch, Guid id) => Path.Combine(batch, id.ToString("N") + ".age");
     private static string Stage(string parent) =>
         System.IO.Directory.CreateDirectory(Path.Combine(parent, $".stage-{Guid.NewGuid():N}.guardianvault")).FullName;
+
+    private static IDisposable LockWrites(string root)
+    {
+        string path = Path.Combine(root, ".vault-write.lock");
+        LocalPathGuard.ValidateCreation(path);
+        return OperatingSystem.IsWindows() ? OptimizerFiles.OpenVaultWriteLock(path) :
+            new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+    }
 
     private static IDisposable? LockPath(string path)
     {

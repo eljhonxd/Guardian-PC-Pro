@@ -73,6 +73,24 @@ public sealed class OptimizerFiles(string dataDirectory)
         return relocation.Candidate.Bytes;
     }
 
+    internal static IDisposable OpenVaultWriteLock(string path)
+    {
+        const uint readWrite = 0xC0000000;
+        const uint openAlways = 4;
+        var handle = Open(path, readWrite, FileShare.None, OpenReparsePoint, openAlways);
+        try
+        {
+            var item = Inspect(handle, path);
+            if (item.Bytes != 0) throw new IOException("El archivo de coordinación de Vault no está vacío.");
+            return handle;
+        }
+        catch
+        {
+            handle.Dispose();
+            throw;
+        }
+    }
+
     internal static FileStream OpenVaultSource(string path)
     {
         var handle = Open(path, 0x80000000, FileShare.Read, OpenReparsePoint | 0x08000000);
@@ -141,9 +159,9 @@ public sealed class OptimizerFiles(string dataDirectory)
             ((ulong)info.IndexHigh << 32) | info.IndexLow);
     }
 
-    private static SafeFileHandle Open(string path, uint access, FileShare share, uint flags)
+    private static SafeFileHandle Open(string path, uint access, FileShare share, uint flags, uint creation = 3)
     {
-        var handle = CreateFile(path, access, share, 0, 3, flags, 0);
+        var handle = CreateFile(path, access, share, 0, creation, flags, 0);
         if (!handle.IsInvalid) return handle;
         var error = Error("Windows no pudo abrir la ruta de forma segura.");
         handle.Dispose();

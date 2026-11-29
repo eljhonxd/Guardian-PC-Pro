@@ -183,6 +183,31 @@ public sealed class VaultTests
         finally { VaultStore.Erase(password); VaultStore.Erase(key); }
     }
 
+    [Fact]
+    public async Task RejectsASecondWriterBeforeUpdatingExistingVault()
+    {
+        using var fixture = new Fixture();
+        byte[] secret = Encoding.UTF8.GetBytes("Frase sintética de coordinación");
+        byte[] key = [];
+        try
+        {
+            var vault = await fixture.Store.CreateAsync("Escritura exclusiva", secret, null, CancellationToken.None);
+            key = await fixture.Store.UnlockAsync(vault, secret, false, CancellationToken.None);
+            string file = Path.Combine(fixture.Root, "copia.txt");
+            File.WriteAllText(file, "Archivo de prueba");
+            using (var firstWriter = new FileStream(Path.Combine(vault.Path, ".vault-write.lock"),
+                FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+            {
+                await Assert.ThrowsAsync<IOException>(() =>
+                    fixture.Store.ImportAsync(vault, key, [file], null, CancellationToken.None));
+                Assert.Empty((await fixture.Store.ReadAsync(vault, key, CancellationToken.None)).Files);
+            }
+            await fixture.Store.ImportAsync(vault, key, [file], null, CancellationToken.None);
+            Assert.Single((await fixture.Store.ReadAsync(vault, key, CancellationToken.None)).Files);
+        }
+        finally { VaultStore.Erase(secret); VaultStore.Erase(key); }
+    }
+
     private static async Task WriteFixtureAsync(string path, int mebibytes)
     {
         var data = new byte[1024 * 1024];

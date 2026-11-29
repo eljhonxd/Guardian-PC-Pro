@@ -11,6 +11,7 @@ public sealed partial class VaultStore
         IProgress<int>? progress, CancellationToken token)
     {
         using var scope = LockPath(vault.Path);
+        using var write = LockWrites(vault.Path);
         var existing = await ReadContentsAsync(vault.Path, key, token).ConfigureAwait(false);
         var batches = await ReadCatalogAsync(vault.Path, key, token).ConfigureAwait(false);
         var batch = Guid.NewGuid();
