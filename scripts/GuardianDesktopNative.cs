@@ -157,13 +157,13 @@ public static class GuardianDesktopNative
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct Point { public int X, Y; }
-    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Point point);
+    private struct NativePoint { public int X, Y; }
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(NativePoint point);
 
     private static uint ProcessAt(int x, int y)
     {
         uint pid;
-        GetWindowThreadProcessId(WindowFromPoint(new Point { X = x, Y = y }), out pid);
+        GetWindowThreadProcessId(WindowFromPoint(new NativePoint { X = x, Y = y }), out pid);
         return pid;
     }
 
