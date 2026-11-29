@@ -49,6 +49,9 @@ public sealed partial class OptimizerViewModel(string dataPath) : ObservableObje
     [ObservableProperty] private OptimizerProcess? selectedProcess;
     [ObservableProperty] private IReadOnlyList<OptimizerDrive> drives = [];
     [ObservableProperty] private IReadOnlyList<OptimizationFinding> findings = [];
+    [ObservableProperty] private double? cpuUsage;
+    [ObservableProperty] private double? ramUsage;
+    [ObservableProperty] private string profileSummary = "Esperando las mediciones locales.";
     [ObservableProperty] private IReadOnlyList<double?> cpuTrend = [];
     [ObservableProperty] private IReadOnlyList<double?> ramTrend = [];
     [ObservableProperty] private IReadOnlyList<double?> gpuTrend = [];
@@ -175,6 +178,9 @@ public sealed partial class OptimizerViewModel(string dataPath) : ObservableObje
         var m = reading.Sample;
         samples.Enqueue(m);
         if (samples.Count > 120) samples.Dequeue();
+        CpuUsage = m.Cpu;
+        RamUsage = m.RamPercent;
+        ProfileSummary = $"CPU {Percent(m.Cpu)} · RAM disponible {Bytes(m.RamAvailable)} · GPU {Percent(m.Gpu)} · VRAM dedicada {Bytes(m.DedicatedGpuMemory)}";
         CpuTrend = samples.Select(x => x.Cpu).ToArray();
         RamTrend = samples.Select(x => x.RamPercent).ToArray();
         GpuTrend = samples.Select(x => x.Gpu).ToArray();
@@ -193,7 +199,7 @@ public sealed partial class OptimizerViewModel(string dataPath) : ObservableObje
             new("Discos · actividad / latencia media", $"{Percent(m.DiskActive)} / {Number(m.DiskLatencyMs, " ms")}", "PDH · PhysicalDisk, agregado"),
             new("Red local · tráfico total", Rate(m.Network), "Contadores IP, sin bucle local"),
             new("GPU · motor de mayor actividad", Percent(m.Gpu), "PDH · GPU Engine; puede faltar sin WDDM"),
-            new("VRAM dedicada utilizada", Bytes(m.DedicatedGpuMemory), "PDH · GPU Adapter Memory, suma informada"),
+            new("VRAM dedicada usada / capacidad", $"{Bytes(m.DedicatedGpuMemory)} / {Bytes(reading.VramCapacity)}", "PDH y DXGI · adaptadores locales"),
             new("Tiempo de actividad de Windows", m.Uptime.ToString(@"d\.hh\:mm\:ss", CultureInfo.CurrentCulture),
                 "GetTickCount64"),
             new("Procesos visibles", allProcesses.Count.ToString(CultureInfo.CurrentCulture), "Windows · inventario local"),
@@ -273,6 +279,14 @@ public sealed partial class OptimizerViewModel(string dataPath) : ObservableObje
     });
 
     partial void OnStorageFilterChanged(string value) => FilterStorage();
+    partial void OnSelectedFileChanged(StorageItem? value)
+    {
+        if (value is not null) SelectedDuplicate = null;
+    }
+    partial void OnSelectedDuplicateChanged(DuplicateRow? value)
+    {
+        if (value is not null) SelectedFile = null;
+    }
 
     private void FilterStorage()
     {

@@ -67,3 +67,7 @@ La 0.6.0 añade referencias TCP voluntarias, exclusiones de cambios masivos, inv
 | 32. Aceptación | Compilación y pruebas portables aprobadas. Arranque, uso real y comportamiento visual pendientes. |
 | 33. Documentación | Archivos base en español y avisos de dependencias; deben reflejar cada cambio de alcance. |
 | 34. Entrega | ZIP y SHA-256 disponibles para la fase inicial. Instalador y ejecución remota aún sin evidencia. |
+
+## Guardian Optimizer
+
+La rama `guardian-optimizer` integra monitorización local, analizador de almacenamiento, limpieza propia reversible, inventarios, perfiles y diagnóstico. La guía distingue los sensores y acciones disponibles de la aceptación pendiente en hardware físico. [Funciones y alcance](OPTIMIZER.md)

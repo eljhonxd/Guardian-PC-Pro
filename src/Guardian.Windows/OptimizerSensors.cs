@@ -4,12 +4,13 @@ using Guardian.Core;
 namespace Guardian.Windows;
 
 public sealed record OptimizerCoreReading(string Name, double? Usage, double? Frequency);
-public sealed record OptimizerReading(OptimizerSample Sample, IReadOnlyList<OptimizerCoreReading> LogicalProcessors);
+public sealed record OptimizerReading(OptimizerSample Sample, IReadOnlyList<OptimizerCoreReading> LogicalProcessors, ulong? VramCapacity);
 
 public sealed class OptimizerSensors : IDisposable
 {
     private readonly OptimizerCounters counters = new();
     private readonly ResourceSensor resources = new();
+    private readonly ulong? vramCapacity = OptimizerGraphics.DedicatedCapacity();
 
     public OptimizerSensors()
     {
@@ -62,7 +63,7 @@ public sealed class OptimizerSensors : IDisposable
             counters.Read("diskLatency") * 1000, idle.HasValue ? 100 - Math.Clamp(idle.Value, 0, 100) : null,
             fallback.NetworkBytesPerSecond, gpu.Length > 0 ? gpu.Max() : null,
             gpuMemory.Count > 0 ? (ulong)gpuMemory.Values.Sum() : null, TimeSpan.FromMilliseconds(Environment.TickCount64));
-        return new(sample, processors);
+        return new(sample, processors, vramCapacity);
     }
 
     public static IReadOnlyList<OptimizerDrive> ReadDrives() => DriveInfo.GetDrives()

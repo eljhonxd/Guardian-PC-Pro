@@ -92,6 +92,16 @@ public static class OptimizerFixture
             Assert-OptimizerStatus 'Restauración completada.'
             if (-not (Test-Path -LiteralPath $synthetic)) { throw 'No se restauró el temporal.' }
         }
+        Run-Case 'Optimizer conserva el análisis si se cancela el selector de carpetas' {
+            Open-OptimizerTab 'OptimizerStorage'
+            Invoke-OptimizerButton 'OptimizerScan'
+            $handle = Wait-Until { Window-DialogHandle $script:mainHandle } 'No se abrió el selector de carpetas.'
+            [Windows.Forms.SendKeys]::SendWait('{ESC}')
+            [void](Wait-Until { -not [GuardianDesktopNative]::IsForeground($handle) } 'No se canceló el selector.')
+            if (Find-Cell $script:main 'Analizando la carpeta seleccionada.') {
+                throw 'Cancelar el selector inició un análisis.'
+            }
+        }
         Run-Case 'Optimizer compara duplicados reales dentro de una carpeta propia' {
             Open-OptimizerTab 'OptimizerStorage'
             Toggle-Ui $script:main 'Comprobar duplicados con SHA-256' 'On'
@@ -167,6 +177,20 @@ public static class OptimizerFixture
                 $element -and $element.Current.Name -match 'Consulta local de hardware completada|no expuso datos de hardware'
             } 'La consulta de hardware no devolvió un estado.' 30)
             [void](Save-Png $script:main 'optimizer-10-hardware')
+        }
+        Run-Case 'Optimizer conserva ambas paletas de Guardian' {
+            Open-Section 'Configuración'
+            Toggle-Ui $script:main 'Usar Liquid Glass Light' 'On'
+            try {
+                Open-Section 'Optimización'
+                Open-OptimizerTab 'OptimizerOverview'
+                $light = Save-Png $script:main 'optimizer-11-tema-claro'
+                if ($light -lt 100) { throw 'La captura de Optimizer no muestra un tema claro.' }
+            }
+            finally {
+                Open-Section 'Configuración'
+                Toggle-Ui $script:main 'Usar Liquid Glass Light' 'Off'
+            }
         }
     }
     finally {

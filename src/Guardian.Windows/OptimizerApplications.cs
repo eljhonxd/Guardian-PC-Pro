@@ -21,6 +21,7 @@ public sealed class OptimizerApplications
     private const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private readonly string programs = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs");
+    private static readonly int Session = ReadSession();
     private readonly Dictionary<(int, DateTime), ProcessHistory> previous = [];
 
     public IReadOnlyList<OptimizerProcess> ReadProcesses(CancellationToken token)
@@ -95,8 +96,14 @@ public sealed class OptimizerApplications
     }
 
     private static bool CanClose(Process process, string? path) =>
-        process.Id != Environment.ProcessId && process.SessionId > 0 && process.MainWindowHandle != 0 &&
+        process.Id != Environment.ProcessId && Session > 0 && process.SessionId == Session && process.MainWindowHandle != 0 &&
         IsOrdinaryExecutable(path);
+
+    private static int ReadSession()
+    {
+        using var process = Process.GetCurrentProcess();
+        return process.SessionId;
+    }
 
     private static bool IsOrdinaryExecutable(string? path)
     {

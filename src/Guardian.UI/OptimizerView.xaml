@@ -24,7 +24,7 @@
         </Style>
         <DataTemplate x:Key="OptimizerWorkload">
             <StackPanel>
-                <TextBlock Text="Usa el perfil correspondiente para observar el objetivo." Style="{StaticResource Muted}"/>
+                <TextBlock Text="{Binding ProfileSummary}" TextWrapping="Wrap" Style="{StaticResource Muted}"/>
                 <DataGrid Height="145" ItemsSource="{Binding WorkloadRows}" AutomationProperties.Name="Procesos del perfil">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Nombre" Binding="{Binding Name}" Width="2*"/>
@@ -60,15 +60,23 @@
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
                                     <TextBlock Text="CPU · 0–100 %" Style="{StaticResource OptimizerHeading}"/>
-                                    <ui:TrendChart Height="65" Values="{Binding CpuTrend}" LineBrush="{DynamicResource AccentBrush}"
-                                                   GridBrush="{DynamicResource StrokeBrush}" AutomationProperties.Name="Historial de CPU"/>
+                                    <DockPanel>
+                                        <ui:MetricRing DockPanel.Dock="Left" Width="63" Height="63" Margin="0,0,6,0" Value="{Binding CpuUsage}"
+                                                       Track="{DynamicResource StrokeBrush}" Accent="{DynamicResource AccentBrush}" TextBrush="{DynamicResource TextBrush}"/>
+                                        <ui:TrendChart Height="63" Values="{Binding CpuTrend}" LineBrush="{DynamicResource AccentBrush}"
+                                                       GridBrush="{DynamicResource StrokeBrush}" AutomationProperties.Name="Historial de CPU"/>
+                                    </DockPanel>
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
                                     <TextBlock Text="Memoria física · 0–100 %" Style="{StaticResource OptimizerHeading}"/>
-                                    <ui:TrendChart Height="65" Values="{Binding RamTrend}" LineBrush="{DynamicResource GreenBrush}"
-                                                   GridBrush="{DynamicResource StrokeBrush}" AutomationProperties.Name="Historial de memoria"/>
+                                    <DockPanel>
+                                        <ui:MetricRing DockPanel.Dock="Left" Width="63" Height="63" Margin="0,0,6,0" Value="{Binding RamUsage}"
+                                                       Track="{DynamicResource StrokeBrush}" Accent="{DynamicResource GreenBrush}" TextBrush="{DynamicResource TextBrush}"/>
+                                        <ui:TrendChart Height="63" Values="{Binding RamTrend}" LineBrush="{DynamicResource GreenBrush}"
+                                                       GridBrush="{DynamicResource StrokeBrush}" AutomationProperties.Name="Historial de memoria"/>
+                                    </DockPanel>
                                 </StackPanel>
                             </Border>
                         </UniformGrid>

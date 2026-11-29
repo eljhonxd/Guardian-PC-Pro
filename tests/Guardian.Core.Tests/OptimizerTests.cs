@@ -56,6 +56,15 @@ public sealed class OptimizerTests
                 hashByteLimit: 2);
             Assert.True(limited.Limited);
             Assert.Empty(limited.Duplicates);
+            using var cancel = new CancellationTokenSource();
+            Task<string?> CancelHash(StorageItem item, CancellationToken token)
+            {
+                cancel.Cancel();
+                token.ThrowIfCancellationRequested();
+                return Task.FromResult<string?>(null);
+            }
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                StorageExplorer.ScanAsync(root.FullName, true, CancelHash, cancel.Token));
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
                 StorageExplorer.ScanAsync(root.FullName, true, Hash, new CancellationToken(true)));
         }

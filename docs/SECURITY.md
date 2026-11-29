@@ -39,3 +39,7 @@ Consulta la recuperación ETW, privacidad de informes y riesgos residuales en la
 La referencia usa metadatos de IP Helper. La nueva consulta de reglas es de solo lectura. Las alertas de red y archivos se clasifican para revisión. La notificación contiene texto fijo, desactiva la duplicación entre dispositivos y solo abre Historial o Diagnóstico mediante el protocolo local de la instalación. La tubería limita el acceso al usuario actual, tiene espera acotada y acepta únicamente los dos identificadores de navegación. El ejecutable portable no registra el protocolo.
 
 Las nuevas preferencias sensibles usan DPAPI por usuario en el binario de Windows. Fechas, nombres de eventos, rutas de ámbito y de ejecutable, y otros campos de consulta mantienen su formato. Las copias y exportaciones quedan bajo control de quien las crea. Guardian opera localmente con los permisos vigentes. [Evaluación de metadatos y límites](PHASE_6_AUDIT.md)
+
+## Guardian Optimizer
+
+El módulo no pide elevación. Limita las acciones a la ventana elegible de la sesión actual, los temporales identificados del directorio propio y valores concretos de inicio del usuario. Verifica la identidad de archivos mediante manejadores y conserva la versión actual si la restauración encuentra un nombre en uso. El historial local protegido registra preparaciones y resultados. Las llamadas a Windows y el alcance de los sensores están en la [guía de Optimizer](OPTIMIZER.md).
