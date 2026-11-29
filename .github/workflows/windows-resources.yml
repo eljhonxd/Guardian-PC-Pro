@@ -9,6 +9,7 @@ permissions:
   actions: read
 jobs:
   measure:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'medir toda la matriz')
     strategy:
       fail-fast: false
       matrix:

@@ -228,6 +228,7 @@ function Observe-Stability([int]$Duration) {
     $meter = [Diagnostics.Stopwatch]::StartNew()
     $nextTypes = 0
     $lastTypesPhase = $null
+    $ownWpr = $false
     $previousTime = 0.0
     $previousCpu = $null
     $phase = 'visible-activa'
@@ -239,6 +240,7 @@ function Observe-Stability([int]$Duration) {
         [void](Save-Png $script:main 'rendimiento-optimizer-abierto')
     }
     $dataDirectory = Join-Path $env:LOCALAPPDATA 'GuardianPCPro'
+    try {
     do {
         $script:appProcess.Refresh()
         if ($script:appProcess.HasExited) { throw "Guardian se cerró tras $([int]$meter.Elapsed.TotalSeconds) segundos." }
@@ -288,6 +290,11 @@ function Observe-Stability([int]$Duration) {
                 Press-UiButton $script:main 'Pausar'
                 [void](Assert-Visible $script:main 'Reanudar' $controlType::Button)
                 $phase = 'visible-pausada'
+                if ($env:GUARDIAN_PAUSE_TRACE -eq '1') {
+                    & wpr.exe -start Handle -filemode -instancename GuardianCiPause | Out-Host
+                    if ($LASTEXITCODE) { throw "Windows no permitió iniciar el perfil Handle ($LASTEXITCODE)." }
+                    $ownWpr = $true
+                }
             }
         }
         $seconds = $meter.Elapsed.TotalSeconds
@@ -331,6 +338,20 @@ function Observe-Stability([int]$Duration) {
             Start-Sleep -Milliseconds ([int][Math]::Ceiling(1000 * $nextDelay))
         }
     } while ($seconds -lt $Duration)
+    } finally {
+        if ($ownWpr) {
+            $trace = Join-Path $env:RUNNER_TEMP ('guardian-pause-' + [guid]::NewGuid().ToString('N') + '.etl')
+            try {
+                & wpr.exe -stop $trace -instancename GuardianCiPause | Out-Host
+                if ($LASTEXITCODE) { throw "Windows no pudo cerrar la traza del ensayo ($LASTEXITCODE)." }
+                $reader = Join-Path $PSScriptRoot 'HandleTrace/bin/Release/net10.0/HandleTrace.dll'
+                & dotnet $reader $trace $script:appProcess.Id (Join-Path $OutputDirectory 'pilas-guardian.json') | Out-Host
+                if ($LASTEXITCODE) { throw "El lector no pudo atribuir aperturas durante la pausa ($LASTEXITCODE)." }
+            } finally {
+                if (Test-Path -LiteralPath $trace) { Remove-Item -LiteralPath $trace }
+            }
+        }
+    }
     if ($OptimizerBenchmark -and $script:captureAvailable) {
         if ($scans -lt 2) { throw 'La sesión no completó dos análisis sintéticos o más.' }
         Add-Result 'Análisis repetidos durante la sesión' 'PASA' "$scans análisis de 64 archivos sintéticos de 2 MiB." | Out-Host

@@ -1,0 +1,46 @@
+name: Guardian · Pilas de identificadores durante la pausa
+on:
+  push:
+    branches: [guardian-estabilidad-final]
+    paths: ['.github/workflows/windows-handle-trace.yml', 'scripts/HandleTrace/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  trace:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Recuperar el paquete de referencia y comprobar SHA-256
+        env:
+          ARTIFACT_READ_TOKEN: ${{ github.token }}
+        run: ./scripts/Prepare-DesktopValidation.ps1 -Commit de18212968b3183c191eadd3cf10687bc26d94e4 -RunId 46277206611 -ArtifactId 15317046195
+      - name: Compilar lector de pilas y comprobar WPR
+        run: |
+          dotnet build scripts/HandleTrace -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          wpr -profiles
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Repetir interrupción sintética y trazar únicamente la fase de pausa
+        env:
+          GUARDIAN_PAUSE_TRACE: '1'
+        run: |
+          $portable = "$env:RUNNER_TEMP/guardian-desktop-portable"
+          $output = "$env:RUNNER_TEMP/guardian-desktop-evidence"
+          & powershell.exe -NoProfile -NonInteractive -Sta -File ./scripts/Test-DesktopCloud.ps1 -Portable $portable -OutputDirectory $output -StabilitySeconds 540 -SkipInteractions -MixedStability -VaultMeasure -VaultIntegral
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Guardian-pilas-en-pausa
+          path: |
+            ${{ runner.temp }}/guardian-desktop-evidence/pilas-guardian.json
+            ${{ runner.temp }}/guardian-desktop-evidence/rendimiento.csv
+            ${{ runner.temp }}/guardian-desktop-evidence/informe.md
+            ${{ runner.temp }}/guardian-desktop-evidence/paquete-verificado.json
+          if-no-files-found: error

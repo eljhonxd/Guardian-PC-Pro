@@ -16,8 +16,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - run: dotnet test tests/Guardian.Core.Tests -c Release
-      - run: dotnet test tests/Guardian.Integration.Tests -c Release
+      - run: dotnet test tests/Guardian.Core.Tests -c Release --logger "trx;LogFileName=core.trx" --results-directory TestResults
+      - run: dotnet test tests/Guardian.Integration.Tests -c Release --logger "trx;LogFileName=integration.trx" --results-directory TestResults
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: GuardianPCPro-pruebas-linux
+          path: TestResults/*.trx
+          if-no-files-found: error
 
   windows:
     runs-on: windows-2025
