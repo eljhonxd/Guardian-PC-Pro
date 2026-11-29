@@ -20,7 +20,7 @@ jobs:
         env:
           ARTIFACT_READ_TOKEN: ${{ github.token }}
         run: ./scripts/Prepare-DesktopValidation.ps1 -Commit de18212968b3183c191eadd3cf10687bc26d94e4 -RunId 46277206611 -ArtifactId 15317046195
-      - name: Compilar lector de pilas y comprobar WPR
+      - name: Compilar lector y comprobar el perfil nativo Handle de WPR
         run: |
           dotnet build scripts/HandleTrace -c Release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

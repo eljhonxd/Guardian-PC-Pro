@@ -291,7 +291,7 @@ function Observe-Stability([int]$Duration) {
                 [void](Assert-Visible $script:main 'Reanudar' $controlType::Button)
                 $phase = 'visible-pausada'
                 if ($env:GUARDIAN_PAUSE_TRACE -eq '1') {
-                    & wpr.exe -start Handle -start DotNET -filemode -instancename GuardianCiPause | Out-Host
+                    & wpr.exe -start Handle -filemode -instancename GuardianCiPause | Out-Host
                     if ($LASTEXITCODE) { throw "Windows no permitió iniciar el perfil Handle ($LASTEXITCODE)." }
                     $ownWpr = $true
                 }
