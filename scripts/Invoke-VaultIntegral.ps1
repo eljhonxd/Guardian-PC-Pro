@@ -140,8 +140,8 @@ function Invoke-VaultExplorerDrag {
     $nested = Join-Path $folder 'archivo-interno.txt'
     [IO.File]::WriteAllText($extra, 'Segunda muestra de Explorer.')
     [IO.File]::WriteAllText($nested, 'Muestra dentro de carpeta propia.')
-    $name = 'guardian-arrastre-ñ.txt'
-    $file = Join-Path $staging $name
+    $sourceFileName = 'guardian-arrastre-ñ.txt'
+    $file = Join-Path $staging $sourceFileName
     Set-Content -LiteralPath $file -Value 'Archivo inofensivo para arrastrar.'
     $hashes = @{}
     foreach ($path in $file,$extra,$nested) { $hashes[$path] = (Get-FileHash -LiteralPath $path).Hash }
@@ -188,16 +188,19 @@ function Invoke-VaultExplorerDrag {
             [void][GuardianDesktopNative]::Capture($explorer, $explorerPid, (Join-Path $OutputDirectory 'vault-explorer-origen.png'))
             $window = $elementType::FromHandle($explorer)
             $node = Wait-Until {
-                $candidate = Find-Control $window $name $controlType::ListItem -Visible
-                if (-not $candidate) { $candidate = Find-Control $window ([IO.Path]::GetFileNameWithoutExtension($name)) $controlType::ListItem -Visible }
+                $candidate = Find-Control $window $sourceFileName $controlType::ListItem -Visible
+                if (-not $candidate) { $candidate = Find-Control $window ([IO.Path]::GetFileNameWithoutExtension($sourceFileName)) $controlType::ListItem -Visible }
                 $candidate
             } 'Explorer no expuso el archivo de prueba.'
             $selection = $node.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern)
             $selection.Select()
             [void](Wait-Until { $selection.Current.IsSelected } 'Explorer no seleccionó el archivo sintético.')
-            [Windows.Forms.SendKeys]::SendWait('^a')
             $view = $opened.Document
             try {
+                # IShellFolderViewDual.SelectItem changes only the confirmed fixture window.
+                $entries = @($view.Folder.Items())
+                if ($entries.Count -ne 3) { throw 'La carpeta sintética debe contener exactamente tres elementos.' }
+                foreach ($entry in $entries) { $view.SelectItem($entry, 1) } # SVSI_SELECT
                 [void](Wait-Until { $view.SelectedItems().Count -eq 3 } 'Explorer no seleccionó los tres elementos.')
             } finally { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($view) }
             $icon = $node.Current.BoundingRectangle
@@ -230,7 +233,7 @@ function Invoke-VaultExplorerDrag {
                 [void](Wait-Until { Find-Cell $script:main $leaf } "El catálogo no muestra $leaf.")
             }
             [void](Save-Png $script:main 'vault-14-arrastre')
-            'Se arrastró un archivo sintético de Explorer y se conservó el original.'
+            'Explorer entregó dos archivos y una carpeta en una operación. Se verificaron los tres nombres en el catálogo y el SHA-256 de los originales.'
         }
     }
     finally {
